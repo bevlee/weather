@@ -1,0 +1,13 @@
+node_modules
+.pnpm-store
+.git
+.svelte-kit
+build
+.data
+.env*
+*.pem
+*.key
+*.p12
+deploy-bootstrap
+docs
+.vscode

@@ -1,0 +1,20 @@
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: weather-report
+build:
+  tagPolicy:
+    gitCommit:
+      variant: Tags
+  platforms: [linux/arm64]
+  artifacts:
+    - image: docker.io/bevdev1/weather-report
+      docker:
+        dockerfile: Dockerfile
+  local:
+    push: true
+manifests:
+  kustomize:
+    paths: [deploy]
+deploy:
+  kubectl: {}

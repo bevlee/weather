@@ -1,0 +1,30 @@
+node_modules
+.pnpm-store/
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Persistent push subscriptions and private VAPID keys
+.data/
+/deploy-bootstrap/

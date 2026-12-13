@@ -1,0 +1,39 @@
+:root {
+	color-scheme: light dark;
+	--surface-1: #fcfcfb;
+	--surface-2: #ffffff;
+	--text-primary: #0b0b0b;
+	--text-secondary: #52514e;
+	--text-muted: #6f6e69;
+	--grid: #e6e5e0;
+	--accent: #7c3aed;
+	--series-temp: #eb6834;
+	--series-uv: #6250d6;
+	--uv-low: #c9c7f0;
+	--series-rain: #2a78d6;
+	--critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--surface-1: #1a1a19;
+		--surface-2: #232322;
+		--text-primary: #f0efec;
+		--text-secondary: #c3c2b7;
+		--text-muted: #9a998f;
+		--grid: #383835;
+		--accent: #8b5cf6;
+		--series-temp: #d95926;
+		--series-uv: #9085e9;
+		--uv-low: #45416b;
+		--series-rain: #3987e5;
+	}
+}
+html {
+	background: var(--surface-1);
+	color: var(--text-primary);
+	font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+	-webkit-text-size-adjust: 100%;
+}
+body {
+	margin: 0;
+}

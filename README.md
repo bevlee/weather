@@ -1,0 +1,118 @@
+<img src="assets/icon.svg" width="64" height="64" alt="">
+
+# Weather report
+
+[Weather](https://weather.bevsoft.com) is a SvelteKit PWA that gives you a daily forecast, clothing suggestions and a spoken briefing.
+
+- Swipe through seven days of forecasts, starting with today.
+- See temperatures and how warm or cool it will feel when you leave and head home.
+- Check the estimated window when clear-sky UV reaches 3 or higher.
+- Get advice on layers, wind and whether to take an umbrella.
+- Hear the briefing in a voice available on your device.
+- Compare hourly temperature, UV and rain, with your commute times marked.
+
+The forecast comes from [Open-Meteo](https://open-meteo.com/). The app remembers the chosen city and commute times in a cookie.
+
+## Finding a city
+
+Tap **Forecast city** to replace the current selection. Australia, China and World show popular places. Typing searches all three groups together. Try `SYD`, `CAN`, `Shanghai`, `上海`, `Xi'an` or a country name. Where names repeat, the picker includes a state or province.
+
+**Use my location** requests a single position in an HTTPS browser after a tap. It requires permission. The browser compares that position with the bundled city list. It favours a featured centre within 8 km to avoid substituting an inner-city district. Otherwise it uses the closest listed place within 30 km. If the reported accuracy is worse than 25 km or no city is close enough, the previous forecast stays in place. These are approximate matching rules, not municipal boundaries. The app never watches for movement. Tap the button again after travelling.
+
+The app sends the chosen city ID to the server. It does not submit the device position or search text. The server resolves the ID and sends the city's public coordinates to Open-Meteo. The cookie and any enabled push subscription use the same city and public coordinates. Forecast times follow the city. Notification delivery follows the device time zone.
+
+### Updating the city list
+
+The original Australian shortcuts retain their IDs and coordinates. Additional places are adapted from the [GeoNames gazetteer](https://download.geonames.org/export/dump/readme.txt), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We filter the source, round coordinates, select aliases and add labels for disambiguation. The directory includes capitals, regional capitals and cities of 100,000 or more, with additional places from the 15,000 dataset in Australia, China and New Zealand. Coverage varies. The picker loads the larger directory separately from popular results.
+
+To refresh, download [cities15000.zip](https://download.geonames.org/export/dump/cities15000.zip) and [admin1CodesASCII.txt](https://download.geonames.org/export/dump/admin1CodesASCII.txt) to one directory and extract the ZIP there. Run `node scripts/generate-cities.mjs /path/to/directory` followed by `pnpm test`. Include both generated files under `src/lib/data`. No lookup API or database import is required.
+
+## Develop
+
+Use Node.js 22 and pnpm 10.17.1. If you use nvm, run `nvm install` in the project directory to select the version in `.nvmrc`. Corepack can supply the pinned pnpm version.
+
+```sh
+git clone https://github.com/bevlee/weather.git
+cd weather
+corepack enable
+pnpm install --frozen-lockfile
+PUSH_SCHEDULER=off pnpm dev
+```
+
+Open the localhost URL printed by Vite. Forecasts, city selection and speech work without database credentials. Keep the scheduler off during ordinary development. Push notifications and a successful readiness check require the configuration below.
+
+Run `pnpm check`, `pnpm test` and `pnpm build` before publishing changes. Run `git pull --ff-only` on an existing checkout to bring it up to date.
+
+## Run in production
+
+```sh
+pnpm build
+PORT=3000 ORIGIN=https://weather.example.com node build
+```
+
+Optional defaults, used before you save settings: `DEFAULT_LAT`, `DEFAULT_LON`, `DEFAULT_PLACE`, `DEFAULT_LEAVE` (`08:00`), `DEFAULT_HOME` (`17:30`). The fallback location is Sydney.
+
+## API
+
+- `GET /api/briefing`: JSON briefing for your saved settings
+- `GET /api/briefing?format=text`: just the spoken text
+- Query overrides: `lat`, `lon`, `place`, `leave`, `home`
+
+### Hands-free morning briefing with iOS Shortcuts
+
+A PWA can't start speaking on its own, but a Shortcuts automation can:
+
+1. Shortcuts → Automation → **Time of Day** (for example 7:00am, weekdays) → Run Immediately
+2. **Get Contents of URL**: `https://<your-host>/api/briefing?format=text&lat=-33.87&lon=151.21&place=Sydney&leave=08:00&home=17:30`
+3. **Speak Text** (Contents of URL)
+
+## Morning push notifications
+
+Serve the production build over HTTPS. On iPhone, add it to the Home Screen,
+open the installed app, then choose **Turn on notifications**. Choose a city at
+the top of the page and save your commute and notification times below the forecast.
+**Send test** checks delivery.
+The notification includes a short forecast and sunscreen window. Tapping opens the
+briefing and attempts to read it with the phone's voice; press **Play briefing**
+if the browser requires another tap. Notifications cannot reliably start speech
+while the phone is locked.
+
+Subscriptions are stored in PostgreSQL. The scheduler checks every minute using
+its saved device timezone and catches up up to 90 minutes late. Transaction and
+scheduler advisory locks coordinate overlapping pods during deployments.
+Forecasts are fetched on demand and are not stored in the database.
+
+Required environment:
+
+- `DATABASE_URL`: dedicated application database connection URL
+- `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: stable signing key pair; preserve these across deployments
+- `VAPID_SUBJECT`: optional contact URI, such as `mailto:you@example.com`
+- `DEFAULT_NOTIFY_AT`: default notification time, `07:00`
+- `PUSH_SCHEDULER=off`: disable scheduled sends
+
+For local development, provide a PostgreSQL database and a VAPID key pair.
+The database integration test runs only with `TEST_DATABASE_URL` and the same
+`DATABASE_URL`, both pointing to a disposable test database.
+
+Sun protection advice and the UV chart use Open-Meteo's clear-sky UV forecast.
+
+## Deploy to Kubernetes
+
+The checked-in manifests target [weather.bevsoft.com](https://weather.bevsoft.com) and the ARM64 image `docker.io/bevdev1/weather-report`. Deployment requires registry write access, a Docker builder for Linux ARM64, Skaffold and an authorised Kubernetes context. A Git push alone does not deploy the app.
+
+In the `weather-report` namespace, provision the `weather-report-db` Secret with key `url` and the `weather-report-vapid` Secret with keys `publicKey` and `privateKey`. Keep credentials out of Git. Reuse the existing keys and database on updates so subscriptions keep working.
+
+From a clean checkout of the commit to release, check the active cluster and deploy the commit-tagged image.
+
+```sh
+kubectl config current-context
+skaffold run --namespace weather-report --tag "$(git rev-parse --short=12 HEAD)"
+kubectl -n weather-report rollout status deployment/weather-report
+curl --fail --show-error https://weather.bevsoft.com/readyz
+```
+
+Rolling updates keep the previous pod available until the replacement is ready.
+`/readyz` checks the database and signing-key configuration, independently of the
+external weather API. Database locks coordinate concurrent subscription updates
+and scheduled sends. The app needs no persistent volume. Back up PostgreSQL
+and the VAPID Secret separately for recovery.
