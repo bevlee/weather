@@ -90,25 +90,36 @@ Required environment:
 - `DEFAULT_NOTIFY_AT`: default notification time, `07:00`
 - `PUSH_SCHEDULER=off`: disable scheduled sends
 
-For local development, provide a PostgreSQL database and a VAPID key pair.
+For local notification testing, provide a PostgreSQL database and a VAPID key pair.
 The database integration test runs only with `TEST_DATABASE_URL` and the same
 `DATABASE_URL`, both pointing to a disposable test database.
 
 Sun protection advice and the UV chart use Open-Meteo's clear-sky UV forecast.
 
-## Deploy to Kubernetes
+## Deploying a change
 
-The checked-in manifests target [weather.bevsoft.com](https://weather.bevsoft.com) and the ARM64 image `docker.io/bevdev1/weather-report`. Deployment requires registry write access, a Docker builder for Linux ARM64, Skaffold and an authorised Kubernetes context. A Git push alone does not deploy the app.
+Push to `main` from any machine to update [weather.bevsoft.com](https://weather.bevsoft.com). Follow the [Deploy weather workflow](https://github.com/bevlee/weather/actions/workflows/deploy.yml) for progress. You can also rerun it manually on `main`.
 
-In the `weather-report` namespace, provision the `weather-report-db` Secret with key `url` and the `weather-report-vapid` Secret with keys `publicKey` and `privateKey`. Keep credentials out of Git. Reuse the existing keys and database on updates so subscriptions keep working.
+1. GitHub Actions type-checks the project and runs the tests against a temporary PostgreSQL database.
+2. A successful run builds the Linux ARM64 image and publishes it to `ghcr.io/bevlee/weather` using GitHub's temporary workflow token.
+3. The workflow verifies anonymous registry access and checks that the commit is still the tip of `main`. It pins the image digest in a copy of `deploy/deployment.yaml` on the [production branch](https://github.com/bevlee/weather/tree/production).
+4. Flux checks that branch every minute. Kubernetes keeps the existing pod available while the replacement starts. Actions checks that the public page, readiness endpoint and version file all report the expected commit twice.
 
-From a clean checkout of the commit to release, check the active cluster and deploy the commit-tagged image.
+Failed tests and builds leave the production branch unchanged. If a promoted release fails its live checks, inspect the rollout and revert the offending change on `main` to deploy a fix. A failed live check alerts you through Actions and does not automatically revert the release. Manual changes to the live Deployment, including Skaffold deployments, can be overwritten by Flux.
+
+### Cluster setup and troubleshooting
+
+The app uses the `weather-report` namespace. Provision the `weather-report-db` Secret with key `url` and the `weather-report-vapid` Secret with keys `publicKey` and `privateKey`. Keep credentials out of Git. Reuse the existing keys and database on updates so subscriptions keep working.
+
+The configured cluster already has Flux and the weather resources. In a replacement cluster, install Flux, apply `deploy/kubernetes.yaml`, configure the Secrets, apply the Deployment from the production branch, then apply `deploy/flux.yaml`. The reconciler can patch only the existing weather Deployment. It can list deployments, replica sets and pods in that namespace to check rollout health. Infrastructure and Flux permission changes require a separate administrative review and apply.
+
+To check a rollout from a machine with cluster access, run the following commands.
 
 ```sh
 kubectl config current-context
-skaffold run --namespace weather-report --tag "$(git rev-parse --short=12 HEAD)"
+kubectl -n weather-report get gitrepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io
 kubectl -n weather-report rollout status deployment/weather-report
-curl --fail --show-error https://weather.bevsoft.com/readyz
+bash scripts/verify-release.sh "$(git rev-parse HEAD)"
 ```
 
 Rolling updates keep the previous pod available until the replacement is ready.
