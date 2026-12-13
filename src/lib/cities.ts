@@ -72,11 +72,14 @@ export const cities = [...australianCities, ...parseCities(featured)];
 export const suggestionGroups = ['Australia', 'China', 'World'] as const;
 export type SuggestionGroup = typeof suggestionGroups[number];
 
-function suggestions(group: SuggestionGroup) {
-	return cities.filter(city => group === 'World'
-		? city.country !== 'Australia' && city.country !== 'China'
-		: city.country === group
-	).slice(0, 8);
+export function suggestionGroup(city: City): SuggestionGroup {
+	return city.country === 'Australia' || city.country === 'China' ? city.country : 'World';
+}
+
+export function cityForPlace(directory: City[], place: string) {
+	// The initial forecast predates the picker and uses just "Sydney".
+	const label = place === 'Sydney' ? 'Sydney, NSW' : place;
+	return directory.find(city => cityLabel(city) === label);
 }
 
 let fullDirectory: Promise<City[]> | undefined;
@@ -113,14 +116,22 @@ export function indexCities(directory: City[]) {
 		label: normalise(cityLabel(city)),
 		country: normalise(city.country)
 	}));
-	return (query: string, group: SuggestionGroup = 'Australia'): City[] => {
+	const byId = new Map(entries.map(entry => [entry.city.id, entry]));
+	return (query: string, group: SuggestionGroup = 'Australia', favourites?: ReadonlySet<string>): City[] => {
+		const pinned = favourites ? Array.from(favourites, id => byId.get(id)).filter(entry => entry !== undefined) : [];
 		const term = normalise(query);
-		if (!term) return suggestions(group);
+		if (!term) {
+			const saved = pinned.map(entry => entry.city).filter(city => suggestionGroup(city) === group);
+			const popular = cities.filter(city => suggestionGroup(city) === group).slice(0, 8);
+			return [...saved, ...popular.filter(city => !favourites?.has(city.id))];
+		}
 		const countryTerm = term === '中国' || term === '中國' ? 'china' : term;
 		const exact: City[] = [];
 		const prefix: City[] = [];
 		const other: City[] = [];
-		for (const { city, name, aliases, label, country } of entries) {
+		// Prefer favourites within a match tier, keeping exact names ahead of partial matches.
+		const ordered = pinned.length ? pinned.concat(entries.filter(entry => !favourites?.has(entry.city.id))) : entries;
+		for (const { city, name, aliases, label, country } of ordered) {
 			if (name === term || aliases.includes(term) || label === term || country === countryTerm) exact.push(city);
 			else if (prefix.length < 8 && (label.startsWith(term) || aliases.some(alias => /^\p{Script=Han}/u.test(alias) && alias.startsWith(term)))) prefix.push(city);
 			else if (other.length < 8 && (label.includes(term) || aliases.some(alias => alias.includes(term)) || country.startsWith(term))) other.push(city);

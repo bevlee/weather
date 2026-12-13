@@ -29,15 +29,36 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		});
 		const field = page.getByRole('combobox', { name: 'Forecast city' });
 		const locate = page.getByRole('button', { name: 'Use my location' });
+		const heart = page.getByRole('button', { name: /^Favourite / });
+		const groups = page.getByRole('group', { name: 'Popular cities' });
+		const savedIds = () => page.evaluate(() => JSON.parse(localStorage.getItem('wr-favourite-cities')));
+		const toggleHeart = async saved => {
+			const count = submissions.length;
+			await heart.tap();
+			assert.equal(await heart.getAttribute('aria-pressed'), String(saved));
+			assert.equal(submissions.length, count);
+		};
 		const expectCity = async place => {
 			await page.waitForFunction(city => document.querySelector('#city-search')?.value === city &&
 				document.title.includes(city) && !document.querySelector('#city-search').disabled, place);
+		};
+		const showTomorrow = async () => {
+			await page.getByRole('button', { name: 'Next day' }).tap();
+			await page.waitForFunction(() => {
+				const cards = document.querySelectorAll('.forecast-day');
+				return document.querySelector('.day-controls')?.textContent.includes('Tomorrow') &&
+					Math.abs(cards[1].getBoundingClientRect().left - cards[1].parentElement.getBoundingClientRect().left) < 1;
+			});
 		};
 		const photo = async name => {
 			if (process.env.SCREENSHOTS) await page.screenshot({ path: process.env.SCREENSHOTS + '/' + engine.name() + '-' + name + '.png' });
 		};
 		await page.goto(base, { waitUntil: 'networkidle' });
 		assert.equal(submissions.length, 0);
+		await toggleHeart(true);
+		assert.deepEqual(await savedIds(), ['sydney']);
+		await toggleHeart(false);
+		assert.deepEqual(await savedIds(), []);
 		await field.tap();
 		await photo('suggestions');
 		assert.equal(await page.getByRole('button', { name: /China/ }).getAttribute('aria-pressed'), 'true');
@@ -52,8 +73,7 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await photo('beijing');
 		assert.equal(submissions.length, 1);
 		console.log('PASS quick picks, China device time zone and tap selection');
-		await page.getByRole('button', { name: 'Next day' }).tap();
-		await page.waitForFunction(() => document.querySelector('.day-controls')?.textContent.includes('Tomorrow'));
+		await showTomorrow();
 		await locate.tap();
 		await expectCity('Shanghai, China');
 		await photo('located');
@@ -124,12 +144,14 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal(submissions.length, 6);
 		assert.equal(await field.inputValue(), 'Sydney, NSW');
 		console.log('PASS poor match, denied permission and manual choice overrides a late position');
+		await toggleHeart(true);
 		await page.route('**/?/location', route => route.abort());
 		await field.tap();
 		await field.fill('SHA');
 		await field.press('Enter');
 		await page.getByText(/Could not change city/).waitFor();
 		assert.equal(await field.inputValue(), 'Sydney, NSW');
+		assert.equal(await heart.getAttribute('aria-pressed'), 'true');
 		await photo('network-error');
 		await page.unroute('**/?/location');
 		await field.tap();
@@ -137,8 +159,65 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await field.press('Enter');
 		await expectCity('Shanghai, China');
 		assert.equal(submissions.length, 8);
+		assert.equal(await heart.getAttribute('aria-pressed'), 'false');
+		console.log('PASS offline recovery, previous forecast and favourite retained, retry');
+
+		await showTomorrow();
+		await toggleHeart(true);
+		assert.match(await page.locator('.day-controls').innerText(), /Tomorrow/);
+		for (const [query, place] of [['Sao Paulo', 'São Paulo, Brazil'], ['Newcastle, NSW', 'Newcastle, NSW'], ['Bathurst', 'Bathurst, NSW']]) {
+			await field.tap();
+			await field.fill(query);
+			await field.press('Enter');
+			await expectCity(place);
+			await toggleHeart(true);
+		}
+		assert.deepEqual(await savedIds(), ['2176632', 'newcastle', '3448439', '1796236', 'sydney']);
+		assert.equal(submissions.length, 11);
+		assert.equal(documents, 2);
+		await page.reload({ waitUntil: 'networkidle' });
+		await expectCity('Bathurst, NSW');
+		assert.equal(await heart.getAttribute('aria-pressed'), 'true');
+		await photo('saved');
+		await field.tap();
+		const options = page.getByRole('option');
+		const ids = () => options.evaluateAll(rows => rows.map(row => row.id));
+		assert.deepEqual((await ids()).slice(0, 4), ['city-2176632', 'city-newcastle', 'city-sydney', 'city-melbourne']);
+		assert.equal((await ids()).filter(id => id === 'city-sydney').length, 1);
+		await photo('favourites');
+		await groups.getByRole('button', { name: /China/ }).tap();
+		assert.deepEqual((await ids()).slice(0, 2), ['city-1796236', 'city-1816670']);
+		await photo('china');
+		await groups.getByRole('button', { name: 'World' }).tap();
+		assert.match(await options.first().innerText(), /São Paulo/);
+		await options.first().tap();
+		await expectCity('São Paulo, Brazil');
+		await toggleHeart(false);
+		await page.reload({ waitUntil: 'networkidle' });
+		await expectCity('São Paulo, Brazil');
+		assert.equal(await heart.getAttribute('aria-pressed'), 'false');
+		await field.tap();
+		assert.ok(!(await ids()).includes('city-3448439'));
+		await groups.getByRole('button', { name: 'Australia' }).tap();
+		await field.press('ArrowDown');
+		await field.press('Enter');
+		await expectCity('Bathurst, NSW');
+		assert.equal(await heart.getAttribute('aria-pressed'), 'true');
+		assert.equal(submissions.length, 13);
+		console.log('PASS favourites across groups, reload, removal, touch and keyboard selection, no extra requests');
+
+		await page.evaluate(() => localStorage.setItem('wr-favourite-cities', 'malformed'));
+		await page.reload({ waitUntil: 'networkidle' });
+		assert.equal(await heart.getAttribute('aria-pressed'), 'false');
+		await page.evaluate(() => {
+			Storage.prototype.setItem = () => { throw new DOMException('Storage unavailable', 'QuotaExceededError'); };
+		});
+		await toggleHeart(true);
+		await page.getByText(/only available for this visit/).waitFor();
+		await field.tap();
+		assert.match(await options.first().innerText(), /Bathurst/);
 		assert.deepEqual(external, []);
 		assert.deepEqual(errors, []);
-		console.log('PASS offline recovery, previous forecast retained, retry, no external location requests');
+		console.log('PASS corrupt or unavailable storage, no external location requests');
 	} finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

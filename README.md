@@ -17,6 +17,8 @@ The forecast comes from [Open-Meteo](https://open-meteo.com/). The app remembers
 
 Tap **Forecast city** to replace the current selection. Australia, China and World show popular places. Typing searches all three groups together. Try `SYD`, `CAN`, `Shanghai`, `上海`, `Xi'an` or a country name. Where names repeat, the picker includes a state or province.
 
+Tap the heart beside **Forecast city** to save the current city or remove it from favourites. Saved cities appear first in their group, most recently saved first. Favourites are stored as city IDs in this browser or installed app. Tapping the heart leaves the forecast and notification city unchanged.
+
 **Use my location** requests a single position in an HTTPS browser after a tap. It requires permission. The browser compares that position with the bundled city list. It favours a featured centre within 8 km to avoid substituting an inner-city district. Otherwise it uses the closest listed place within 30 km. If the reported accuracy is worse than 25 km or no city is close enough, the previous forecast stays in place. These are approximate matching rules, not municipal boundaries. The app never watches for movement. Tap the button again after travelling.
 
 The app sends the chosen city ID to the server. It does not submit the device position or search text. The server resolves the ID and sends the city's public coordinates to Open-Meteo. The cookie and any enabled push subscription use the same city and public coordinates. Forecast times follow the city. Notification delivery follows the device time zone.

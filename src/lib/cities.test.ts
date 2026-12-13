@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cities, cityLabel, findCity, indexCities, loadCities, searchCities } from './cities';
+import { cities, cityForPlace, cityLabel, findCity, indexCities, loadCities, searchCities } from './cities';
 import { nearbyCity } from './nearby';
 
 const directory = await loadCities();
@@ -24,6 +24,44 @@ describe('City picker', () => {
 		expect(search('shang', 'Australia').map(cityLabel)[0]).toBe('Shanghai, China');
 		expect(search('not a city')).toEqual([]);
 		expect(search('a')).toHaveLength(8);
+	});
+
+	it('recognises the initial Sydney forecast and distinguishes cities with the same name', () => {
+		expect(cityForPlace(cities, 'Sydney')?.id).toBe('sydney');
+		expect(cityForPlace(directory, 'Sydney, NSW')?.id).toBe('sydney');
+		expect(cityForPlace(directory, 'Sydney, Canada')?.id).toBe('6354908');
+		expect(cityForPlace(directory, 'Unknown')).toBeUndefined();
+	});
+
+	it('pins saved cities in their own group once, followed by the usual quick picks', () => {
+		const saved = new Set(['2176632', '1790630', 'newcastle', '1796236', '6354908', 'perth', 'unknown']);
+		const list = (group: 'Australia' | 'China' | 'World') => search('', group, saved).map(cityLabel);
+		expect(list('Australia')).toEqual([
+			'Bathurst, NSW', 'Newcastle, NSW', 'Perth, WA', 'Sydney, NSW', 'Melbourne, VIC',
+			'Brisbane, QLD', 'Adelaide, SA', 'Canberra, ACT', 'Hobart, TAS', 'Darwin, NT'
+		]);
+		expect(list('China').slice(0, 3)).toEqual(['Xi’an, China', 'Shanghai, China', 'Beijing, China']);
+		expect(list('China').filter(label => label === 'Shanghai, China')).toHaveLength(1);
+		expect(list('World')).toEqual(['Sydney, Canada', ...search('', 'World').map(cityLabel)]);
+		saved.delete('perth');
+		expect(list('Australia').slice(2)).toEqual(search('').map(cityLabel));
+	});
+
+	it('shows all favourites even when there are more than eight, and ignores stale IDs', () => {
+		const regional = cities.slice(8, 19);
+		const saved = new Set(['old-id', ...regional.map(city => city.id)]);
+		expect(search('', 'Australia', saved)).toEqual([...regional, ...search('')]);
+		expect(searchCities('', 'Australia', new Set(['2176632']))).toEqual(searchCities(''));
+	});
+
+	it('prioritises matching favourites without hiding exact results or showing unrelated cities', () => {
+		const saved = new Set(['1793743', '6354908', 'canberra', 'newcastle', '2988394']);
+		expect(search('中国', 'World', saved).map(cityLabel)[0]).toBe('Suzhou, Anhui, China');
+		expect(search('Sydney', 'China', saved).map(cityLabel).slice(0, 2)).toEqual(['Sydney, Canada', 'Sydney, NSW']);
+		expect(search('New', 'China', saved).map(cityLabel)[0]).toBe('Newcastle, NSW');
+		expect(search('Paris', 'Australia', saved).map(cityLabel).slice(0, 2)).toEqual(['Paris, France', 'Paris 16 Passy, France']);
+		expect(search('上海', 'World', saved)).toEqual(search('上海'));
+		expect(search('unrelated-city-123', 'Australia', saved)).toEqual([]);
 	});
 
 	it.each([
