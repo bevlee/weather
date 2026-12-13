@@ -41,6 +41,8 @@ jobs:
           package-manager-cache: false
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Exercise deployment and rollback in an isolated Git repository
+        run: bash scripts/test-deploy-release.sh
       - run: pnpm test
         env:
           DATABASE_URL: postgresql://postgres:weather_test@localhost:5432/weather_test
@@ -79,7 +81,7 @@ jobs:
   deploy:
     needs: publish
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -92,31 +94,12 @@ jobs:
         run: |
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           docker manifest inspect "$IMAGE@$DIGEST" > /dev/null
-      - name: Publish the verified deployment for Flux
-        id: release
+      - name: Check out the current Flux release
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: production
+          path: .production
+      - name: Promote, check live health and roll back on failure
         env:
-          GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ needs.publish.outputs.digest }}
-        run: |
-          set -euo pipefail
-          file="$RUNNER_TEMP/deployment.yaml"
-          image="$IMAGE:$GITHUB_SHA@$DIGEST"
-          sed "s|image: docker.io/bevdev1/weather-report$|image: $image|" deploy/deployment.yaml > "$file"
-          grep -Fqx "          image: $image" "$file"
-
-          repo="repos/$GITHUB_REPOSITORY"
-          previous=$(gh api "$repo/contents/deployment.yaml?ref=production" --jq .sha)
-          if [[ $(gh api "$repo/git/ref/heads/main" --jq .object.sha) != "$GITHUB_SHA" ]]; then
-            echo "A newer commit is on main. Skipping this release."
-            exit 0
-          fi
-          if [[ $(git hash-object "$file") != "$previous" ]]; then
-            gh api --method PUT "$repo/contents/deployment.yaml" \
-              -f branch=production -f sha="$previous" \
-              -f message="Deploy weather $GITHUB_SHA" \
-              -f content="$(base64 -w0 "$file")" --jq .commit.html_url
-          fi
-          echo "promoted=true" >> "$GITHUB_OUTPUT"
-      - name: Confirm the commit is healthy on weather.bevsoft.com
-        if: steps.release.outputs.promoted == 'true'
-        run: bash scripts/verify-release.sh "$GITHUB_SHA"
+        run: bash scripts/deploy-release.sh .production
