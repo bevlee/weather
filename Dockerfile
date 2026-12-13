@@ -4,6 +4,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml .npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+ARG WEATHER_REVISION
 RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim
