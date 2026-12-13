@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { browseCountries, cityLabel, suggestions, suggestionGroups, type SuggestionGroup } from './cities';
+	import { browseCountries, cities, cityLabel, loadCities, suggestions, suggestionGroups, type SuggestionGroup } from './cities';
 	import RegionCities, { type Choice } from './RegionCities.svelte';
 	import type { BrowseIndex } from './city-worker';
 	import { nearbyCity } from './nearby';
@@ -25,27 +25,80 @@
 	const popular = $derived(suggestions(group).map(city => ({ id: city.id, label: cityLabel(city) })));
 	const regional: Choice[] = $derived(JSON.parse(groups?.get(division) ?? '[]'));
 
-	onMount(() => {
-		try {
-			const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
-			if (Array.isArray(saved)) {
-				favourites = saved.filter(city => typeof city?.id === 'string' && typeof city.label === 'string');
-			}
-		} catch {
-			storageError = true;
-		}
-		return () => worker?.terminate();
-	});
+	const labelsKey = 'wr-favourite-labels';
+	const currentLabel = $derived(place === 'Sydney' ? 'Sydney, NSW' : place);
+	const savedCurrent = $derived(favourites.find(city => city.label === currentLabel));
+	let restoring = $state(false);
+	let saving = $state(false);
 
-	function toggle(city: Choice) {
-		favourites = favourites.some(item => item.id === city.id)
-			? favourites.filter(item => item.id !== city.id)
-			: [...favourites, city];
+	async function restore() {
 		try {
-			localStorage.setItem(storageKey, JSON.stringify(favourites));
+			const ids: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+			const cache = JSON.parse(localStorage.getItem(labelsKey) ?? '{}');
+			const labels = new Map(cities.map(city => [city.id, cityLabel(city)]));
+			const saved = Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+			// Earlier releases stored IDs only. Resolve missing labels once.
+			if (saved.some(id => !labels.has(id) && typeof cache?.[id] !== 'string')) {
+				restoring = true;
+				for (const city of await loadCities()) labels.set(city.id, cityLabel(city));
+			}
+			favourites = saved.flatMap(id => {
+				const label = labels.get(id) ?? cache?.[id];
+				return typeof label === 'string' ? [{ id, label }] : [];
+			});
+			if (restoring) cacheLabels();
 			storageError = false;
 		} catch {
 			storageError = true;
+		} finally {
+			restoring = false;
+		}
+	}
+
+	onMount(() => {
+		void restore();
+		function sync(event: StorageEvent) {
+			if (event.key === storageKey || event.key === null) void restore();
+		}
+		window.addEventListener('storage', sync);
+		return () => {
+			window.removeEventListener('storage', sync);
+			worker?.terminate();
+		};
+	});
+
+	function cacheLabels() {
+		localStorage.setItem(labelsKey, JSON.stringify(Object.fromEntries(favourites.map(city => [city.id, city.label]))));
+	}
+
+	function toggle(city: Choice) {
+		if (restoring) return;
+		favourites = favourites.some(item => item.id === city.id)
+			? favourites.filter(item => item.id !== city.id)
+			: [city, ...favourites];
+		try {
+			cacheLabels();
+			localStorage.setItem(storageKey, JSON.stringify(favourites.map(item => item.id)));
+			storageError = false;
+		} catch {
+			storageError = true;
+		}
+	}
+
+	async function toggleCurrent() {
+		if (savedCurrent) return toggle(savedCurrent);
+		if (selected?.label === currentLabel) return toggle(selected);
+		const label = currentLabel;
+		saving = true;
+		try {
+			const city = cities.find(city => cityLabel(city) === label)
+				?? (await loadCities()).find(city => cityLabel(city) === label);
+			if (city) toggle({ id: city.id, label });
+			else locationError = 'This location is unavailable. Choose a city from the list.';
+		} catch {
+			locationError = 'Couldn’t load this city. Try again.';
+		} finally {
+			saving = false;
 		}
 	}
 
@@ -132,7 +185,13 @@
 
 <div class="picker">
 	<div class="heading">
-		<label for="city-picker">Forecast city</label>
+		<div class="title">
+			<label for="city-picker">Forecast city</label>
+			<button type="button" class="current-star" disabled={busy || locating || saving || restoring || place === 'your location'}
+				aria-label="Favourite current forecast" aria-pressed={!!savedCurrent} onclick={toggleCurrent}>
+				{savedCurrent ? '★' : '☆'}
+			</button>
+		</div>
 		<button class="locate" type="button" disabled={busy || locating} onclick={locate} aria-describedby="location-help">
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
 				<circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" />
@@ -188,7 +247,8 @@
 				<RegionCities cities={view === 'Favourites' ? favourites : view === 'Popular' ? popular : regional}
 					{favourites} {choose} {toggle} />
 			{/key}
-			{#if storageError}<p role="status">Favourites are only available until you reload this page.</p>{/if}
+			{#if restoring}<p role="status">Restoring favourites…</p>{/if}
+		{#if storageError}<p role="status">Favourites are only available until you reload this page.</p>{/if}
 		</div>
 	{/if}
 	{#if locationError}<p role="alert">{locationError}</p>{/if}
@@ -205,6 +265,9 @@
 		color: var(--text-secondary); border-radius: 8px;
 		font: inherit; font-weight: 600; font-size: 14px; cursor: pointer;
 	}
+	.title { display: flex; align-items: center; }
+	.current-star { width: 44px; font-size: 22px; }
+	.current-star[aria-pressed="true"] { color: var(--series-uv); }
 	.locate { color: color-mix(in srgb, var(--accent), var(--text-primary) 26%); }
 	button:disabled { cursor: wait; }
 	button:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }

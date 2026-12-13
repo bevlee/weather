@@ -12,6 +12,9 @@ serves_expected_build() {
 }
 
 # During a rolling update, two consecutive requests can reach different pods.
+# Bound slow HTTP failures as well as the number of attempts. Leave the
+# workflow enough time to publish and verify a rollback.
+deadline=$((SECONDS + 360))
 matches=0
 for attempt in {1..32}; do
   if serves_expected_build /readyz && serves_expected_build / &&
@@ -25,6 +28,7 @@ for attempt in {1..32}; do
   else
     matches=0
   fi
+  if (( SECONDS >= deadline || attempt == 32 )); then break; fi
   echo "Waiting for $expected on $site ($attempt/32)"
   sleep 12
 done

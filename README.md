@@ -19,6 +19,8 @@ Tap **Forecast city** to see eight popular choices for Australia, China, Japan, 
 
 For other places, choose **All cities**, then a country and state or territory (Australia), province or region (China), prefecture (Japan) or province (Indonesia). Choose **World** for other countries. Longer lists have alphabetical ranges. Tap a city name to change the forecast.
 
+The star beside **Forecast city** saves or removes the current city. Favourites appear most recently saved first and sync between tabs in this browser. The app stores city IDs and caches their labels locally.
+
 **Use my location** requests a single position in an HTTPS browser after a tap. It requires permission. The browser compares that position with the bundled city list. It favours a featured centre within 8 km to avoid substituting an inner-city district. Otherwise it uses the closest listed place within 30 km. If the reported accuracy is worse than 25 km or no city is close enough, the previous forecast stays in place. These are approximate matching rules, not municipal boundaries. The app never watches for movement. Tap the button again after travelling.
 
 The app sends the chosen city ID to the server. It does not submit the device position or favourites list. The server resolves the ID and sends the city's public coordinates to Open-Meteo. The cookie and any enabled push subscription use the same city and public coordinates. Forecast times follow the city. Notification delivery follows the device time zone.
@@ -102,12 +104,18 @@ Sun protection advice and the UV chart use Open-Meteo's clear-sky UV forecast.
 
 Push to `main` from any machine to update [weather.bevsoft.com](https://weather.bevsoft.com). Follow the [Deploy weather workflow](https://github.com/bevlee/weather/actions/workflows/deploy.yml) for progress. You can also rerun it manually on `main`.
 
-1. GitHub Actions type-checks the project and runs the tests against a temporary PostgreSQL database.
+1. GitHub Actions type-checks the project, tests the deployment and rollback against a temporary Git repository, and runs the app tests with an isolated PostgreSQL database.
 2. A successful run builds the Linux ARM64 image and publishes it to `ghcr.io/bevlee/weather` using GitHub's temporary workflow token.
 3. The workflow verifies anonymous registry access and checks that the commit is still the tip of `main`. It pins the image digest in a copy of `deploy/deployment.yaml` on the [production branch](https://github.com/bevlee/weather/tree/production).
-4. Flux checks that branch every minute. Kubernetes keeps the existing pod available while the replacement starts. Actions checks that the public page, readiness endpoint and version file all report the expected commit twice.
+4. Flux checks that branch every minute. Kubernetes keeps the existing pod available while the replacement starts. Actions waits up to about six minutes for the homepage, `/readyz` and `/_app/version.json` to report the expected commit in two consecutive checks.
 
-Failed tests and builds leave the production branch unchanged. If a promoted release fails its live checks, inspect the rollout and revert the offending change on `main` to deploy a fix. A failed live check alerts you through Actions and does not automatically revert the release. Manual changes to the live Deployment, including Skaffold deployments, can be overwritten by Flux.
+### Automatic rollback
+
+Failed tests and builds leave production unchanged. If a promoted release fails its live checks, Actions commits the previous Deployment manifest, including its exact image digest, back to `production`. Flux applies the rollback. Actions checks the previous build again and reports whether it recovered. The failed deployment stays red in Actions so the problem is visible.
+
+Rollback only runs during the deployment check. It leaves `main`, the database and signing keys untouched. It skips unchanged deployments and refuses to overwrite a newer production commit. Fix or revert the change on `main` before the next release. Flux can overwrite manual changes to the live Deployment, including Skaffold deployments.
+
+Run `bash scripts/test-deploy-release.sh` to exercise the release logic locally with simulated HTTP responses and an isolated Git remote.
 
 ### Cluster setup and troubleshooting
 

@@ -55,6 +55,8 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal(await button('Favourite Shanghai, China').getAttribute('aria-pressed'), 'true');
 		assert.equal(submissions.length, 0);
 		assert.equal(workers, 0);
+		assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('wr-favourite-cities'))), ['1796236']);
+		await page.evaluate(() => localStorage.removeItem('wr-favourite-labels'));
 		await photo('popular');
 		await button('Beijing, China').tap();
 		await expectCity('Beijing, China');
@@ -84,7 +86,8 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await field.tap();
 		assert.equal(await button('Favourites').getAttribute('aria-pressed'), 'true');
 		assert.equal(await page.locator('.choice').count(), 1);
-		await button('Favourite Shanghai, China').tap();
+		assert.equal(await button('Favourite current forecast').getAttribute('aria-pressed'), 'true');
+		await button('Favourite current forecast').tap();
 		await page.getByText(/Tap the star/).waitFor();
 		assert.equal(submissions.length, 2);
 		assert.equal(workers, 0);
