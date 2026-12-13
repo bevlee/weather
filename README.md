@@ -15,17 +15,19 @@ The forecast comes from [Open-Meteo](https://open-meteo.com/). The app remembers
 
 ## Finding a city
 
-Tap **Forecast city** to replace the current selection. Australia, China and World show popular places. Typing searches all three groups together. Try `SYD`, `CAN`, `Shanghai`, `上海`, `Xi'an` or a country name. Where names repeat, the picker includes a state or province.
+Tap **Forecast city** to see eight popular choices for Australia, China, Japan, Indonesia or World. Tap the star beside a city to add or remove it from **Favourites** without changing the forecast. Favourites are saved in this browser on this device and appear first the next time you open the picker.
+
+For other places, choose **All cities**, then a country and state or territory (Australia), province or region (China), prefecture (Japan) or province (Indonesia). Choose **World** for other countries. Longer lists have alphabetical ranges. Tap a city name to change the forecast.
 
 **Use my location** requests a single position in an HTTPS browser after a tap. It requires permission. The browser compares that position with the bundled city list. It favours a featured centre within 8 km to avoid substituting an inner-city district. Otherwise it uses the closest listed place within 30 km. If the reported accuracy is worse than 25 km or no city is close enough, the previous forecast stays in place. These are approximate matching rules, not municipal boundaries. The app never watches for movement. Tap the button again after travelling.
 
-The app sends the chosen city ID to the server. It does not submit the device position or search text. The server resolves the ID and sends the city's public coordinates to Open-Meteo. The cookie and any enabled push subscription use the same city and public coordinates. Forecast times follow the city. Notification delivery follows the device time zone.
+The app sends the chosen city ID to the server. It does not submit the device position or favourites list. The server resolves the ID and sends the city's public coordinates to Open-Meteo. The cookie and any enabled push subscription use the same city and public coordinates. Forecast times follow the city. Notification delivery follows the device time zone.
 
 ### Updating the city list
 
-The original Australian shortcuts retain their IDs and coordinates. Additional places are adapted from the [GeoNames gazetteer](https://download.geonames.org/export/dump/readme.txt), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We filter the source, round coordinates, select aliases and add labels for disambiguation. The directory includes capitals, regional capitals and cities of 100,000 or more, with additional places from the 15,000 dataset in Australia, China and New Zealand. Coverage varies. The picker loads the larger directory separately from popular results.
+The original Australian shortcuts retain their IDs and coordinates. Additional places are adapted from the [GeoNames gazetteer](https://download.geonames.org/export/dump/readme.txt), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We filter the source, round coordinates, select aliases and add labels for disambiguation. The directory includes capitals, regional capitals and cities of 100,000 or more, with additional places from the 15,000 dataset in New Zealand. Australia, mainland China, Japan and Indonesia also include populated places and administrative seats from GeoNames cities500. This includes towns and does not guarantee every locality. Where names repeat within a division, coordinates distinguish additional entries. Popular cities and favourites work independently of the full directory. Opening All cities starts a worker to group and sort the directory. The service worker may cache the asset earlier for offline use.
 
-To refresh, download [cities15000.zip](https://download.geonames.org/export/dump/cities15000.zip) and [admin1CodesASCII.txt](https://download.geonames.org/export/dump/admin1CodesASCII.txt) to one directory and extract the ZIP there. Run `node scripts/generate-cities.mjs /path/to/directory` followed by `pnpm test`. Include both generated files under `src/lib/data`. No lookup API or database import is required.
+To refresh, download [cities500.zip](https://download.geonames.org/export/dump/cities500.zip), [cities15000.zip](https://download.geonames.org/export/dump/cities15000.zip) and [admin1CodesASCII.txt](https://download.geonames.org/export/dump/admin1CodesASCII.txt) to one directory and extract both ZIPs there. Run `node scripts/generate-cities.mjs /path/to/directory` followed by `pnpm test`. Include both generated files under `src/lib/data`. No lookup API or database import is required.
 
 ## Develop
 

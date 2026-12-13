@@ -24,7 +24,7 @@ export const actions: Actions = {
 	location: async ({ request, cookies, fetch }) => {
 		const form = await request.formData();
 		const city = await findCity(form.get('cityId'));
-		if (!city) return fail(400, { message: 'Choose a city from the search results.' });
+		if (!city) return fail(400, { message: 'Choose a city from the list.' });
 		const settings = { ...readSettings(cookies), lat: city.lat, lon: city.lon, place: cityLabel(city) };
 		try {
 			const forecast = await getForecast(settings.lat, settings.lon, fetch);
@@ -47,7 +47,7 @@ export const actions: Actions = {
 		const city = await findCity(form.cityId);
 		if (city) Object.assign(update, { lat: city.lat, lon: city.lon, place: cityLabel(city) });
 		else if (form.query?.trim() !== current.place || current.place === 'your location') {
-			return fail(400, { message: 'Choose a city from the search results.' });
+			return fail(400, { message: 'Choose a city from the list.' });
 		}
 
 		const settings = sanitise(update, current);

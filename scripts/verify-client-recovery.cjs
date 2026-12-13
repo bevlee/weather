@@ -21,7 +21,7 @@ const base = process.argv[3] || 'http://127.0.0.1:4190';
    assert.ok(response.headers()['x-request-id']);
    if (changed) {
     for (let attempt = 0; documents < 2 && attempt < 100; attempt++) await page.waitForTimeout(100);
-    await page.locator('#city-search').waitFor({ state: 'visible', timeout: 15000 });
+    await page.locator('#city-picker').waitFor({ state: 'visible', timeout: 15000 });
     assert.equal(documents, 2, 'One reload should recover an outdated client');
     assert.equal(await page.locator('h1').first().innerText().then(text => text.includes('500')), false);
     console.log('PASS: missing old module + new release => one reload and working app');

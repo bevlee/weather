@@ -4,6 +4,8 @@ export interface City {
 	id: string;
 	name: string;
 	region: string;
+	/** First-level division when omitted from the compact forecast label. */
+	division?: string;
 	country: string;
 	aliases: string[];
 	lat: number;
@@ -58,34 +60,62 @@ export const cityLabel = (city: City) => [city.name, cityDetail(city)].filter(Bo
 
 function parseCities(text: string): City[] {
 	return text.trimEnd().split('\n').map((line) => {
-		const [id, name, region, country, aliases, latitude, longitude] = line.split('\t');
+		const [id, name, region, country, aliases, latitude, longitude, division] = line.split('\t');
 		const lat = Number(latitude);
 		const lon = Number(longitude);
 		if (!/^\d+$/.test(id) || !name || !country || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) {
 			throw new Error('Invalid city in the bundled directory');
 		}
-		return { id, name, region, country, aliases: aliases ? aliases.split('|') : [], lat, lon };
+		return { id, name, region, division, country, aliases: aliases ? aliases.split('|') : [], lat, lon };
 	});
 }
 
 export const cities = [...australianCities, ...parseCities(featured)];
-export const suggestionGroups = ['Australia', 'China', 'World'] as const;
+export const browseCountries = {
+	Australia: 'State or territory',
+	China: 'Province or region',
+	Japan: 'Prefecture',
+	Indonesia: 'Province'
+};
+export type BrowseCountry = keyof typeof browseCountries;
+
+export const stateNames: Record<string, string> = {
+	ACT: 'Australian Capital Territory', NSW: 'New South Wales', NT: 'Northern Territory',
+	QLD: 'Queensland', SA: 'South Australia', TAS: 'Tasmania', VIC: 'Victoria', WA: 'Western Australia'
+};
+
+export function citiesByDivision(directory: City[], country: BrowseCountry) {
+	const groups = new Map<string, City[]>();
+	for (const city of directory) {
+		if (city.country !== country) continue;
+		const division = city.division || city.region;
+		const key = country === 'Australia' ? stateNames[division] : division;
+		const group = groups.get(key);
+		if (group) group.push(city);
+		else groups.set(key, [city]);
+	}
+	return groups;
+}
+
+export const suggestionGroups = ['Australia', 'China', 'Japan', 'Indonesia', 'World'] as const;
 export type SuggestionGroup = typeof suggestionGroups[number];
 
-function suggestions(group: SuggestionGroup) {
+export function suggestions(group: SuggestionGroup) {
 	return cities.filter(city => group === 'World'
-		? city.country !== 'Australia' && city.country !== 'China'
+		? !Object.hasOwn(browseCountries, city.country)
 		: city.country === group
 	).slice(0, 8);
 }
 
+export function parseDirectory(text: string): City[] {
+	const originals = new Set(australianCities.map(cityLabel));
+	const additions = parseCities(text).filter(city => city.country !== 'Australia' || !originals.has(cityLabel(city)));
+	return [...cities, ...additions];
+}
+
 let fullDirectory: Promise<City[]> | undefined;
 export function loadCities(): Promise<City[]> {
-	fullDirectory ??= import('./data/world.tsv?raw').then(({ default: text }) => {
-		const originals = new Set(australianCities.map(cityLabel));
-		const additions = parseCities(text).filter(city => city.country !== 'Australia' || !originals.has(cityLabel(city)));
-		return [...cities, ...additions];
-	}).catch((error: unknown) => {
+	fullDirectory ??= import('./data/world.tsv?raw').then(({ default: text }) => parseDirectory(text)).catch((error: unknown) => {
 		fullDirectory = undefined;
 		throw error;
 	});
@@ -99,35 +129,3 @@ export async function findCity(id: unknown): Promise<City | undefined> {
 	if (featuredCity || !/^\d{1,10}$/.test(id)) return featuredCity;
 	return (await loadCities()).find(city => city.id === id);
 }
-
-function normalise(value: string) {
-	return value.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\s]/gu, '');
-}
-
-/** Precompute search text once. Typing never sends a query to a server. */
-export function indexCities(directory: City[]) {
-	const entries = directory.map(city => ({
-		city,
-		name: normalise(city.name),
-		aliases: city.aliases.map(normalise),
-		label: normalise(cityLabel(city)),
-		country: normalise(city.country)
-	}));
-	return (query: string, group: SuggestionGroup = 'Australia'): City[] => {
-		const term = normalise(query);
-		if (!term) return suggestions(group);
-		const countryTerm = term === '中国' || term === '中國' ? 'china' : term;
-		const exact: City[] = [];
-		const prefix: City[] = [];
-		const other: City[] = [];
-		for (const { city, name, aliases, label, country } of entries) {
-			if (name === term || aliases.includes(term) || label === term || country === countryTerm) exact.push(city);
-			else if (prefix.length < 8 && (label.startsWith(term) || aliases.some(alias => /^\p{Script=Han}/u.test(alias) && alias.startsWith(term)))) prefix.push(city);
-			else if (other.length < 8 && (label.includes(term) || aliases.some(alias => alias.includes(term)) || country.startsWith(term))) other.push(city);
-			if (exact.length === 8) break;
-		}
-		return exact.length || prefix.length ? [...exact, ...prefix].slice(0, 8) : other;
-	};
-}
-
-export const searchCities = indexCities(cities);

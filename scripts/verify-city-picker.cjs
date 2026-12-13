@@ -27,27 +27,36 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 			if (req.isNavigationRequest()) documents++;
 			if (url.search === '?/location') submissions.push(req.postData());
 		});
-		const field = page.getByRole('combobox', { name: 'Forecast city' });
+		const field = page.locator('#city-picker');
 		const locate = page.getByRole('button', { name: 'Use my location' });
 		const expectCity = async place => {
-			await page.waitForFunction(city => document.querySelector('#city-search')?.value === city &&
-				document.title.includes(city) && !document.querySelector('#city-search').disabled, place);
+			await page.waitForFunction(city => document.querySelector('#city-picker')?.textContent.trim() === city &&
+				document.title.includes(city) && !document.querySelector('#city-picker').disabled, place);
 		};
 		const photo = async name => {
 			if (process.env.SCREENSHOTS) await page.screenshot({ path: process.env.SCREENSHOTS + '/' + engine.name() + '-' + name + '.png' });
 		};
+		const button = name => page.getByRole('button', { name, exact: true });
+		const country = page.getByRole('combobox', { name: 'Country', exact: true });
+		let workers = 0;
+		page.on('worker', () => workers++);
 		await page.goto(base, { waitUntil: 'networkidle' });
-		assert.equal(submissions.length, 0);
 		await field.tap();
-		await photo('suggestions');
-		assert.equal(await page.getByRole('button', { name: /China/ }).getAttribute('aria-pressed'), 'true');
-		await page.getByRole('button', { name: 'Australia' }).tap();
-		await page.getByRole('option', { name: /Sydney/ }).waitFor();
-		assert.match(await page.getByRole('option').first().innerText(), /Sydney/);
-		await page.getByRole('button', { name: 'World', exact: true }).tap();
-		await page.getByRole('option', { name: /London/ }).waitFor();
-		await page.getByRole('button', { name: /China/ }).tap();
-		await page.getByRole('option', { name: /Beijing/ }).tap();
+		assert.equal(await country.inputValue(), 'China');
+		for (const [nation, city] of [
+			['Australia', 'Sydney, NSW'], ['Japan', 'Kyoto, Japan'], ['Indonesia', 'Denpasar, Indonesia'],
+			['World', 'London, United Kingdom'], ['China', 'Beijing, China']
+		]) {
+			await country.selectOption(nation);
+			await button(city).waitFor();
+			assert.equal(await page.locator('.choice').count(), 8);
+		}
+		await button('Favourite Shanghai, China').tap();
+		assert.equal(await button('Favourite Shanghai, China').getAttribute('aria-pressed'), 'true');
+		assert.equal(submissions.length, 0);
+		assert.equal(workers, 0);
+		await photo('popular');
+		await button('Beijing, China').tap();
 		await expectCity('Beijing, China');
 		await photo('beijing');
 		assert.equal(submissions.length, 1);
@@ -73,38 +82,18 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal(submissions.length, 2);
 		console.log('PASS location permission, city-only submission, week reset and saved city after reload');
 		await field.tap();
-		await field.fill('guang');
-		await page.getByRole('button', { name: 'Clear search' }).tap();
-		await page.getByRole('button', { name: 'Clear search' }).waitFor({ state: 'hidden' });
-		assert.equal(await field.inputValue(), '');
-		await field.fill('深圳');
-		await photo('han');
-		await field.press('Enter');
-		await expectCity('Shenzhen, China');
+		assert.equal(await button('Favourites').getAttribute('aria-pressed'), 'true');
+		assert.equal(await page.locator('.choice').count(), 1);
+		await button('Favourite Shanghai, China').tap();
+		await page.getByText(/Tap the star/).waitFor();
+		assert.equal(submissions.length, 2);
+		assert.equal(workers, 0);
 		await field.tap();
-		await page.waitForFunction(() => document.querySelector('#city-search').selectionStart === 0 &&
-			document.querySelector('#city-search').selectionEnd > 0);
-		await page.keyboard.type('CAN');
-		assert.equal(await field.inputValue(), 'CAN');
-		await field.press('ArrowDown');
-		await field.press('Enter');
-		await expectCity('Canberra, ACT');
-		await field.tap();
-		await field.fill('Sao Paulo');
-		await page.getByRole('option', { name: /São Paulo/ }).tap();
-		await expectCity('São Paulo, Brazil');
-		await field.tap();
-		await field.fill('no-such-place-9876');
-		await page.getByText(/No match/).waitFor();
-		await field.press('Escape');
-		assert.equal(await field.inputValue(), 'São Paulo, Brazil');
-		assert.equal(submissions.length, 5);
-		assert.equal(documents, 2);
-		console.log('PASS Chinese input, clear, replace, keyboard, international lookup and cancel');
+		console.log('PASS saved favourites, removal and no directory worker on quick picks');
 		await context.setGeolocation({ latitude: 0, longitude: 0, accuracy: 500 });
 		await locate.tap();
 		await page.getByText(/No reliable/).waitFor();
-		assert.equal(await field.inputValue(), 'São Paulo, Brazil');
+		await expectCity('Shanghai, China');
 		await page.evaluate(() => Object.defineProperty(navigator, 'geolocation', { configurable: true,
 			value: { getCurrentPosition: (_, failure) => failure({ code: 1 }) } }));
 		await locate.tap();
@@ -116,29 +105,54 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await locate.tap();
 		await page.getByText(/Finding your city/).waitFor();
 		await field.tap();
-		await field.fill('SYD');
-		await field.press('Enter');
+		await country.selectOption('Australia');
+		await button('Sydney, NSW').tap();
 		await expectCity('Sydney, NSW');
 		await page.evaluate(() => window.finishLookup());
 		await page.waitForTimeout(100);
-		assert.equal(submissions.length, 6);
-		assert.equal(await field.inputValue(), 'Sydney, NSW');
+		assert.equal(submissions.length, 3);
 		console.log('PASS poor match, denied permission and manual choice overrides a late position');
 		await page.route('**/?/location', route => route.abort());
 		await field.tap();
-		await field.fill('SHA');
-		await field.press('Enter');
+		await country.selectOption('Japan');
+		await button('Tokyo, Japan').tap();
 		await page.getByText(/Could not change city/).waitFor();
-		assert.equal(await field.inputValue(), 'Sydney, NSW');
-		await photo('network-error');
+		await expectCity('Sydney, NSW');
 		await page.unroute('**/?/location');
 		await field.tap();
-		await field.fill('Shanghai');
-		await field.press('Enter');
-		await expectCity('Shanghai, China');
-		assert.equal(submissions.length, 8);
+		await button('All cities').tap();
+		for (const [nation, label, region] of [
+			['Australia', 'State or territory', 'New South Wales'],
+			['China', 'Province or region', 'Guangdong'],
+			['Japan', 'Prefecture', 'Hokkaido'],
+			['World', 'Other countries', 'Brazil'],
+			['Indonesia', 'Province', 'Bali']
+		]) {
+			await country.selectOption(nation);
+			const division = page.getByRole('combobox', { name: label, exact: true });
+			await division.waitFor();
+			assert.equal(await division.inputValue(), '');
+			await division.selectOption({ label: region });
+			await page.locator('.choice').first().waitFor();
+			assert.ok(await page.locator('.choice').count() <= 30);
+		}
+		const range = page.getByRole('combobox', { name: 'City range' });
+		for (let i = 0; i < await range.locator('option').count(); i++) {
+			await range.selectOption({ index: i });
+			if (await button('Ubud, Bali, Indonesia').count()) break;
+		}
+		await button('Favourite Ubud, Bali, Indonesia').tap();
+		assert.equal(submissions.length, 4);
+		assert.equal(workers, 1);
+		await page.reload({ waitUntil: 'networkidle' });
+		await field.tap();
+		await button('Ubud, Bali, Indonesia').tap();
+		await expectCity('Ubud, Bali, Indonesia');
+		assert.equal(workers, 1);
+		assert.equal(submissions.length, 5);
+		assert.match(submissions[4], /1622846/);
 		assert.deepEqual(external, []);
 		assert.deepEqual(errors, []);
-		console.log('PASS offline recovery, previous forecast retained, retry, no external location requests');
+		console.log('PASS regional browsing, network recovery and choosing a saved regional city without reloading the directory');
 	} finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
