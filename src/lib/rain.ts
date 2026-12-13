@@ -1,7 +1,7 @@
 import { formatClock, type HourPoint } from './briefing.ts';
 
 /** Umbrella guidance for 7am–9pm. Amounts describe the preceding hour. */
-export function rainAdvice(day: HourPoint[]): { recommendation: string; summary: string } {
+export function rainAdvice(day: HourPoint[]) {
 	const daytime = day.filter((hour) => Number(hour.time.slice(11, 13)) > 7 && Number(hour.time.slice(11, 13)) <= 21);
 	const unknown = daytime.some((hour) => hour.rainMm === null);
 	const chance = Math.max(0, ...daytime.map((hour) => hour.rain));
@@ -35,5 +35,5 @@ export function rainAdvice(day: HourPoint[]): { recommendation: string; summary:
 		detail = `${widespreadChance ? 'Showers are possible throughout the day. ' : ''}${likely ? 'Rain is most likely' : 'Showers are possible'} around ${timing}. Timing may shift.`;
 	}
 	const overnight = !possible && day.some((hour) => (Number(hour.time.slice(11, 13)) <= 7 || Number(hour.time.slice(11, 13)) > 21) && (hour.rain >= 60 || (hour.rainMm ?? 0) >= 0.2));
-	return { recommendation, summary: `${recommendation} ${detail}${overnight ? ' Rain is possible overnight.' : ''}` };
+	return { windows, spreadAcrossDay, likely, possible, recommendation, summary: `${recommendation} ${detail}${overnight ? ' Rain is possible overnight.' : ''}` };
 }

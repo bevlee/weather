@@ -25,6 +25,7 @@ export function sanitise(input: Partial<Record<keyof Settings, unknown>>, base =
 	}
 	if (typeof input.place === 'string' && input.place.trim()) out.place = input.place.trim().slice(0, 80);
 	if (typeof input.leave === 'string' && !Number.isNaN(parseClock(input.leave))) out.leave = input.leave;
+	if (typeof input.lunch === 'string' && !Number.isNaN(parseClock(input.lunch))) out.lunch = input.lunch;
 	if (typeof input.home === 'string' && !Number.isNaN(parseClock(input.home))) out.home = input.home;
 	if (typeof input.notifyAt === 'string' && !Number.isNaN(parseClock(input.notifyAt))) out.notifyAt = input.notifyAt;
 	return out;

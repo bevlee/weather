@@ -3,13 +3,35 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import CityPicker from '#lib/CityPicker.svelte';
+	import { dayPlan, dayName, weatherKind } from '#lib/planner.ts';
+	import Tennis from '#lib/Tennis.svelte';
+	import WeatherIcon from '#lib/WeatherIcon.svelte';
 	import HourlyChart from '#lib/HourlyChart.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let activeDay = $state(0);
-	let dayCards = $state<HTMLDivElement>();
+	let forecastHeader = $state<HTMLElement>();
+	let editTimes = $state(false);
+	let savingTimes = $state(false);
+	let voiceOpen = $state(false);
 	const b = $derived(data.week[activeDay] ?? data.briefing);
+	const plans = $derived(data.week.map(dayPlan));
+	const plan = $derived(plans[activeDay]);
+	const min = $derived(Math.min(...data.week.map(day => day.min)));
+	const span = $derived(Math.max(1, Math.max(...data.week.map(day => day.max)) - min));
+	const dateFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+	const saveTimes: SubmitFunction = () => {
+		savingTimes = true;
+		return async ({ result, update }) => {
+			try {
+				await update({ reset: false });
+				if (result.type === 'success') editTimes = false;
+			} finally {
+				savingTimes = false;
+			}
+		};
+	};
 	function stopReading() {
 		if (speechAvailable) speechSynthesis.cancel();
 		speaking = false;
@@ -17,12 +39,9 @@
 	function selectDay(index: number) {
 		stopReading();
 		activeDay = index;
-		dayCards?.scrollTo({ left: index * ((dayCards?.clientWidth ?? 0) + 14), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-	}
-	function onDayScroll() {
-		if (!dayCards) return;
-		const index = Math.max(0, Math.min(data.week.length - 1, Math.round(dayCards.scrollLeft / (dayCards.clientWidth + 14))));
-		if (index !== activeDay) { stopReading(); activeDay = index; }
+		if (forecastHeader && forecastHeader.getBoundingClientRect().top < 0) {
+			forecastHeader.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+		}
 	}
 
 	let speaking = $state(false);
@@ -75,7 +94,7 @@
 		u.onend = () => (speaking = false);
 		u.onerror = (event) => {
 			speaking = false;
-			if (event.error !== 'canceled' && event.error !== 'interrupted') voiceMessage = 'Could not play speech. Try another voice or tap Play again.';
+			if (event.error !== 'canceled' && event.error !== 'interrupted') voiceMessage = 'Could not play speech. Try another voice or tap Listen again.';
 		};
 		speechSynthesis.cancel();
 		speechSynthesis.speak(u);
@@ -225,7 +244,7 @@
 				speaking = false;
 				activeDay = 0;
 				data = { ...data, settings: result.data.settings, briefing: result.data.briefing, week: result.data.week, error: null };
-				if (dayCards) dayCards.scrollTo({ left: 0, behavior: 'instant' });
+				editTimes = false;
 			} else {
 				cityError = result.type === 'failure' && result.data && 'message' in result.data ? result.data.message : 'Could not change city. Please try again.';
 			}
@@ -239,87 +258,172 @@
 </svelte:head>
 
 <main>
-	<form class="location-form" method="POST" action="?/location" aria-busy={changingCity} use:enhance={changeCity}>
-		<CityPicker place={data.settings.place} busy={changingCity} />
+	<form method="POST" action="?/location" aria-busy={changingCity} use:enhance={changeCity}>
+		<CityPicker place={data.settings.place} busy={changingCity}>
+			{#snippet actions()}
+				{#if b && speechAvailable}
+					<div class="audio">
+						<button type="button" class:pulse={fromNotification && !speaking} onclick={toggleSpeech} aria-pressed={speaking}>
+							{speaking ? '■ Stop' : activeDay === 0 ? '▶ Listen to my day' : '▶ Listen to forecast'}
+						</button>
+						<button type="button" class="voice" aria-expanded={voiceOpen} onclick={() => voiceOpen = !voiceOpen}>Voice {voiceOpen ? '⌃' : '⌄'}</button>
+					</div>
+				{/if}
+			{/snippet}
+		</CityPicker>
 		{#if cityError}<p class="error" role="alert">{cityError}</p>{/if}
 	</form>
-	{#if data.error || !b}
-		<p class="error">{data.error}</p>
+	{#if voiceOpen && speechAvailable}
+		<section class="card controls" aria-label="Read aloud">
+			<label>Voice
+				<select bind:value={voiceURI} onchange={saveVoice}>
+					<option value="">Device default</option>
+					{#if voiceURI && !voices.some(v => v.voiceURI === voiceURI)}<option value={voiceURI}>Saved voice unavailable</option>{/if}
+					{#each voices.filter(v => v.lang.startsWith('en') || v.voiceURI === voiceURI) as voice (voice.voiceURI)}
+						<option value={voice.voiceURI}>{voice.name} · {voice.lang}</option>
+					{/each}
+				</select>
+			</label>
+			<label>Speed · {Number(voiceRate).toFixed(1)}×
+				<input type="range" min="0.8" max="1.2" step="0.1" bind:value={voiceRate} onchange={saveVoice} />
+			</label>
+			<button type="button" class="secondary" onclick={() => speak('This is your weather forecast.')}>Try voice</button>
+		</section>
+	{/if}
+	{#if voiceMessage}<p role="status">{voiceMessage}</p>{/if}
+	{#if data.error || !b || !plan}
+		<p class="error">{data.error ?? 'Forecast unavailable.'}</p>
 	{:else}
-		<nav class="day-picker" aria-label="Forecast day">
-			{#each data.week as day, index (day.date)}
-				<button class:current={index === activeDay} aria-current={index === activeDay ? 'date' : undefined} onclick={() => selectDay(index)}>
-					<span>{index < 2 ? day.dayLabel : new Intl.DateTimeFormat('en-AU', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${day.date}T12:00:00Z`))}</span>
-					<small>{day.min}°–{day.max}°</small>
+		<header bind:this={forecastHeader} aria-live="polite">
+			<div>
+				<small>{b.dayLabel}{activeDay < 2 ? ' · ' + dateFormat.format(new Date(b.date)) : ''}</small>
+				<h1>{plan.headline}</h1>
+				<p>{plan.change}</p>
+			</div>
+			<WeatherIcon kind={plan.kind} size={86}/>
+		</header>
+		{#if plan.pack.length}
+			<div class="pack"><b>Pack</b>
+				{#each plan.pack as item}
+					<span>
+						<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							{#if item === 'Umbrella'}
+								<path d="M2 12a10 10 0 0 1 20 0Q17 9 12 12Q7 9 2 12ZM12 12v7q0 5 4 2M12 2V1"/>
+							{:else if item === 'Sunscreen'}
+								<path d="M5 2h14l-2 16H7ZM8 18v4h8v-4"/><circle cx="12" cy="9" r="3"/>
+							{:else}
+								<path d="M8 3l-5 4-2 13h4l2-9v10h10V11l2 9h4L21 7l-5-4-4 4ZM8 3h8M12 7v14"/>
+							{/if}
+						</svg>{item}
+					</span>
+				{/each}
+			</div>
+		{/if}
+
+		<div class="overview">
+			<section class="card">
+				<div class="line">
+					<h2>{activeDay === 0 ? 'My day' : b.dayLabel}</h2>
+					<button class="link" type="button" aria-expanded={editTimes} onclick={() => editTimes = !editTimes}>{editTimes ? 'Cancel' : 'Edit times'}</button>
+				</div>
+				{#if editTimes}
+					<form class="controls" action="?/settings" method="POST" use:enhance={saveTimes}>
+						<input type="hidden" name="query" value={data.settings.place}/>
+						<label>Leave home<input type="time" required name="leave" value={data.settings.leave}/></label>
+						<label>Lunch<input type="time" required name="lunch" value={data.settings.lunch ?? '12:00'}/></label>
+						<label>Head home<input type="time" required name="home" value={data.settings.home}/></label>
+						<button disabled={savingTimes}>Save times</button>
+					</form>
+				{/if}
+				<div class="moment key"><span>When</span><span></span><span>Feels</span><span>Rain</span><span>UV</span></div>
+				{#each [b.leave, b.lunch, b.home] as moment, i}
+					<div class="moment">
+						<div><b>{['Leave', 'Lunch', 'Home'][i]}</b><small>{moment.label}</small></div>
+						<WeatherIcon kind={weatherKind(moment.code)}/>
+						<strong>{moment.feels}°</strong>
+						<span class="rain">{moment.rain}%</span>
+						<b>{moment.uv}</b>
+					</div>
+				{/each}
+				<p class="uv"><b>UV {b.uv.peak} · {b.uv.category}</b>{#if b.uv.peak > 0} at {b.uv.peakAt}{/if}</p>
+			</section>
+			<Tennis days={data.week.slice(activeDay, activeDay + 3)}/>
+		</div>
+
+		<section class="card week" aria-label="Weekly forecast">
+			<div class="line"><h2>{data.week.length === 7 ? 'Next 7 days' : 'Forecast'}</h2><small>Rain · Low / High</small></div>
+			{#each data.week as day, i (day.date)}
+				{@const kind = plans[i].kind}
+				<button type="button" class="day" aria-label={`${day.dayLabel}, ${kind}, ${day.rainChance}% rain, low ${day.min}°, high ${day.max}°`} aria-pressed={i === activeDay} onclick={() => selectDay(i)}>
+					<b>{dayName(day)}</b><WeatherIcon {kind} size={30}/><span>{kind}</span>
+					<span class="rain">{day.rainChance}%</span>
+					<span class="low">{day.min}°</span>
+					<span class="track"><i style:margin-left={(day.min - min) / span * 100 + '%'} style:width={(day.max - day.min) / span * 100 + '%'}></i></span>
+					<b>{day.max}°</b>
 				</button>
 			{/each}
-		</nav>
-		<div class="day-controls">
-			<button class="secondary" disabled={activeDay === 0} onclick={() => selectDay(activeDay - 1)} aria-label="Previous day">←</button>
-			<p aria-live="polite">{b.dayLabel} · {activeDay + 1} of {data.week.length}</p>
-			<button class="secondary" disabled={activeDay === data.week.length - 1} onclick={() => selectDay(activeDay + 1)} aria-label="Next day">→</button>
-		</div>
-		{#key data.settings.place}
-		<div class="day-cards" bind:this={dayCards} onscroll={onDayScroll}>
-		{#each data.week as day, index (day.date)}
-			<article class="forecast-day" aria-label={`${day.dayLabel} forecast`} aria-roledescription="slide" inert={index !== activeDay} aria-hidden={index !== activeDay}>
-		<header>
-			<h1><span class="range">{day.min}°–{day.max}°</span> <span class="cond">{day.conditions}</span></h1>
-		</header>
-
-		<section class="tiles" aria-label="Commute">
-			<div class="tile">
-				<p class="tile-label">Leave · {day.leave.label}</p>
-				<p class="tile-value">{day.leave.temp}°</p>
-				<p class="tile-sub">feels {day.leave.feels}° · UV {day.leave.uv} · rain {day.leave.rain}%</p>
-			</div>
-			<div class="tile">
-				<p class="tile-label">Home · {day.home.label}</p>
-				<p class="tile-value">{day.home.temp}°</p>
-				<p class="tile-sub">feels {day.home.feels}° · UV {day.home.uv} · rain {day.home.rain}%</p>
-			</div>
 		</section>
 
-		<section class="card sun" class:needed={day.uv.from !== null} aria-label="Sunscreen">
-			<p class="card-title">
-				<span aria-hidden="true">{day.uv.from !== null ? '☀︎' : '☁︎'}</span>
-				{#if day.uv.from}Sunscreen from {day.uv.from} to {day.uv.until}{:else}No sunscreen needed{/if}
-			</p>
-			<p>{day.uv.advice}</p>
-			<p class="uv-note">Sun protection is recommended at UV 3 or above. — <a href="https://www.cancer.org.au/cancer-information/causes-and-prevention/sun-safety/uv-index" target="_blank" rel="noopener noreferrer">Cancer Council</a></p>
-		</section>
-
-		<section class="card" aria-label="Rain outlook">
-			<p class="card-title">Rain for the day</p>
-			<p>{day.rainSummary}</p>
-		</section>
-
-		<section class="card" aria-label="What to wear">
-			<p class="card-title">What to wear</p>
-			<ul>
-				{#each day.outfit as line (line)}<li>{line}</li>{/each}
-			</ul>
-		</section>
-
-		<button class="play" class:pulse={fromNotification && !speaking && index === activeDay} onclick={toggleSpeech} disabled={!speechAvailable} aria-pressed={speaking}>
-			{speaking ? '■ Stop' : '▶ Play briefing'}
-		</button>
-
-		<section class="card" aria-label="Hourly forecast">
-			<HourlyChart hours={day.hours} leave={data.settings.leave} home={data.settings.home} />
-		</section>
-			</article>
-		{/each}
-		</div>
-		{/key}
+		<details>
+			<summary>Hourly forecast <small>{dayName(b)}</small></summary>
+			{#key b.date}
+				<HourlyChart hours={b.hours} leave={data.settings.leave} home={data.settings.home} />
+			{/key}
+		</details>
+		<details>
+			<summary>Sun protection <small>{b.uv.from ? b.uv.from + '–' + b.uv.until : 'Low UV'}</small></summary>
+			<p>{b.uv.advice}</p>
+			<p class="muted">Uses clear-sky UV. <a href="https://www.cancer.org.au/cancer-information/causes-and-prevention/sun-safety/uv-index" target="_blank" rel="noopener noreferrer">Cancer Council guidance</a></p>
+		</details>
+		<details>
+			<summary>Rain &amp; clothing <small>{dayName(b)}</small></summary>
+			<p>{b.rainSummary}</p>
+			<ul>{#each b.outfit as item}<li>{item}</li>{/each}</ul>
+		</details>
 	{/if}
+	{#if form?.message}<p class="error" role="alert">{form.message}</p>
+	{:else if form?.saved}<p role="status">Saved.</p>{/if}
 
-	<details class="card install-guide" bind:open={installGuideOpen}>
+	<details>
+		<summary>Daily forecast alert <small>{push === 'on' ? data.settings.notifyAt : push === 'loading' ? 'Checking…' : 'Off'}</small></summary>
+		<form action="?/settings" method="POST" use:enhance>
+			<input type="hidden" name="query" value={data.settings.place}/>
+			<div class="alerts">
+				{#if push === 'loading'}
+					<p class="muted">Checking…</p>
+				{:else if push === 'needs-install'}
+					<p class="muted">
+						On iPhone, add this app to your Home Screen first: tap Share, then <strong>Add to Home Screen</strong>, and open
+						it from there.
+					</p>
+				{:else if push === 'unsupported'}
+					<p class="muted">This browser doesn't support push notifications.</p>
+				{:else if push === 'denied'}
+					<p class="muted">Notifications are blocked. Turn them on for this app in Settings → Notifications.</p>
+				{:else if push === 'off'}
+					<p class="muted">Daily weather briefing.</p>
+					<button type="button" onclick={enablePush} disabled={pushBusy}>Turn on notifications</button>
+				{:else}
+					<p class="muted">Enabled</p>
+					<div class="alerts">
+						<button type="button" onclick={testPush} disabled={pushBusy}>Send test</button>
+						<button type="button" class="secondary" onclick={disablePush} disabled={pushBusy}>Turn off</button>
+					</div>
+				{/if}
+				{#if pushMessage}<p class="muted" role="status">{pushMessage}</p>{/if}
+			</div>
+			<div class="controls">
+				<label>Send at <input type="time" name="notifyAt" value={data.settings.notifyAt} /></label>
+				<button>Save alert time</button>
+			</div>
+		</form>
+	</details>
+	<details class="install-guide" bind:open={installGuideOpen}>
 		<summary>Install on your iPhone</summary>
 		<ol>
 			<li>Open this website in Safari and tap Share.</li>
 			<li>Choose <strong>Add to Home Screen</strong>, keep <strong>Open as Web App</strong> on, then tap <strong>Add</strong>.</li>
-			<li>Open Weather from your Home Screen. Under Notifications, tap <strong>Turn on notifications</strong> and allow them.</li>
+			<li>Open Weather from your Home Screen. Under Daily forecast alert, tap <strong>Turn on notifications</strong> and allow them.</li>
 		</ol>
 		{#if installGuideOpen}
 			<button type="button" class="installation-play" onclick={toggleInstallVideo} disabled={installLoading}>{installLoading ? 'Loading video…' : installPlaying ? 'Pause installation guide' : 'Play installation guide'}</button>
@@ -335,68 +439,6 @@
 		{/if}
 	</details>
 
-	<section class="card preferences" aria-label="Daily preferences">
-		<form method="POST" action="?/settings" use:enhance>
-			<input type="hidden" name="query" value={data.settings.place} />
-			<section class="settings-group" aria-label="Commute times">
-				<h2>Leave and home times</h2>
-				<div class="row">
-					<label>Leave home at <input id="leave-time" type="time" name="leave" value={data.settings.leave} /></label>
-					<label>Head home at <input id="home-time" type="time" name="home" value={data.settings.home} /></label>
-				</div>
-			</section>
-			<section class="settings-group" aria-label="Notifications">
-				<h2>Notifications</h2>
-		{#if push === 'loading'}
-			<p class="muted">Checking…</p>
-		{:else if push === 'needs-install'}
-			<p class="muted">
-				On iPhone, add this app to your Home Screen first: tap Share, then <strong>Add to Home Screen</strong>, and open
-				it from there.
-			</p>
-		{:else if push === 'unsupported'}
-			<p class="muted">This browser doesn't support push notifications.</p>
-		{:else if push === 'denied'}
-			<p class="muted">Notifications are blocked. Turn them on for this app in Settings → Notifications.</p>
-		{:else if push === 'off'}
-			<p class="muted">Daily weather briefing.</p>
-			<button type="button" onclick={enablePush} disabled={pushBusy}>Turn on notifications</button>
-		{:else}
-			<p class="muted">Enabled</p>
-			<div class="row">
-				<button type="button" onclick={testPush} disabled={pushBusy}>Send test</button>
-				<button type="button" class="secondary" onclick={disablePush} disabled={pushBusy}>Turn off</button>
-			</div>
-		{/if}
-		{#if pushMessage}<p class="muted" role="status">{pushMessage}</p>{/if}
-				<label>Send at <input type="time" name="notifyAt" value={data.settings.notifyAt} /></label>
-			</section>
-
-			{#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
-			{#if form && 'saved' in form && form.saved}<p class="muted" role="status">Saved.</p>{/if}
-			<button type="submit">Save</button>
-		</form>
-		<section class="settings-group voice-settings" aria-label="Read aloud">
-			<h2>Read aloud</h2>
-			{#if speechAvailable}
-				<label>Voice
-					<select bind:value={voiceURI} onchange={saveVoice}>
-						<option value="">Phone default</option>
-						{#if voiceURI && !voices.some((v) => v.voiceURI === voiceURI)}<option value={voiceURI}>Saved voice unavailable</option>{/if}
-						{#each voices.filter((voice) => voice.lang.startsWith('en') || voice.voiceURI === voiceURI) as voice (voice.voiceURI)}
-							<option value={voice.voiceURI}>{voice.name} · {voice.lang}</option>
-						{/each}
-					</select>
-				</label>
-				<label>Speed · {Number(voiceRate).toFixed(1)}×
-					<input type="range" min="0.8" max="1.2" step="0.1" bind:value={voiceRate} onchange={saveVoice} />
-				</label>
-				<button type="button" class="secondary" disabled={!b} onclick={() => speak()}>Try voice</button>
-			{:else}<p class="muted">Speech is unavailable in this browser.</p>{/if}
-			{#if voiceMessage}<p class="muted" role="status">{voiceMessage}</p>{/if}
-		</section>
-	</section>
-
 	<footer>
 		Forecast from <a href="https://open-meteo.com/">Open-Meteo</a> ·
 		City data adapted from <a href="https://www.geonames.org/">GeoNames</a>
@@ -405,17 +447,6 @@
 </main>
 
 <style>
-	.day-picker { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-	.day-picker button { flex: 0 0 auto; min-width: 74px; padding: 10px 9px; display: grid; gap: 4px; color: var(--text-secondary); background: var(--surface-2); border: 1px solid var(--grid); }
-	.day-picker button.current { color: var(--text-primary); border-color: var(--accent); box-shadow: inset 0 -3px var(--accent); }
-	.day-picker small { font-size: 12px; font-weight: 400; }
-	.day-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-	.day-controls button { min-width: 44px; min-height: 44px; padding: 8px; }
-	.day-controls p { margin: 0; font-size: 14px; color: var(--text-secondary); }
-	.day-cards { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: flex-start; }
-	.day-cards::-webkit-scrollbar { display: none; }
-	.forecast-day { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: grid; gap: 14px; }
-	.install-guide summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 	.install-guide ol { padding-left: 20px; font-size: 14px; line-height: 1.5; }
 	.install-guide li + li { margin-top: 8px; }
 	.installation-play { display: block; width: 100%; margin: 12px 0; min-height: 44px; }
@@ -424,162 +455,78 @@
 	.video-link { margin-top: 10px !important; text-align: center; font-size: 13px; }
 	.video-link a { color: var(--text-secondary); }
 	main {
-		max-width: 560px;
-		margin: 0 auto;
-		padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 14px;
-	}
-	.tile,
-	.card {
-		min-width: 0;
-	}
-
-	h1 {
-		margin: 2px 0 0;
-		font-size: 40px;
-		font-weight: 700;
-		letter-spacing: -0.02em;
+		max-width: 800px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+		display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 14px; line-height: 1.45;
 		font-variant-numeric: tabular-nums;
 	}
-	.cond {
-		font-size: 18px;
-		font-weight: 500;
-		color: var(--text-secondary);
-		letter-spacing: 0;
-	}
-	.tiles {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 10px;
-	}
-	.tile,
-	.card {
-		background: var(--surface-2);
-		border: 1px solid var(--grid);
-		border-radius: 14px;
-		padding: 12px 14px;
-	}
-	.tile p,
-	.card p {
-		margin: 0;
-	}
-	.tile-label,
-	.card-title {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--text-secondary);
-	}
-	.card-title {
-		margin-bottom: 6px !important;
-		font-size: 15px;
-		color: var(--text-primary);
-	}
-	.tile-value {
-		font-size: 32px;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-	}
-	.tile-sub {
-		font-size: 13px;
-		color: var(--text-secondary);
-	}
-	.uv-note { margin-top: 8px !important; font-size: 12px; color: var(--text-secondary); }
-	.uv-note a { color: inherit; text-underline-offset: 2px; }
-	.sun.needed {
-		border-color: var(--series-uv);
-		box-shadow: inset 4px 0 0 var(--series-uv);
-	}
-	ul {
-		margin: 0;
-		padding-left: 18px;
-		display: grid;
-		gap: 4px;
-	}
+	main :global(.card) { border: 1px solid var(--grid); border-radius: 17px; background: var(--surface-2); padding: 15px; min-width: 0; }
+	h1, main :global(h2), p { margin: 0; }
+	h1 { font: 500 clamp(32px, 5vw, 42px)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 6px 0; }
+	main :global(h2) { font-size: 16px; letter-spacing: -.03em; }
+	main :global(small), .muted { color: var(--text-secondary); font-size: 12px; }
 	button {
-		font: inherit;
-		border-radius: 12px;
-		border: 0;
-		padding: 12px 16px;
-		background: var(--accent);
-		color: white;
-		font-weight: 600;
-		cursor: pointer;
+		font: inherit; min-height: 44px; padding: 8px 14px; font-weight: 600; font-size: 13px;
+		color: var(--surface-2); background: var(--accent); cursor: pointer; border: 0; border-radius: 11px;
 	}
-	.play {
-		font-size: 17px;
-		padding: 14px;
+	button:disabled { opacity: .65; }
+	button.secondary, .voice { color: var(--accent); background: var(--mint); }
+	button.pulse { outline: 2px solid var(--gold); }
+	button.link { background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; padding: 0; min-height: 36px; }
+	.audio { display: flex; margin-left: auto; gap: 7px; }
+	header, .line, .pack, .pack span, .controls, .alerts { display: flex; align-items: center; gap: 10px; }
+	header, .line { justify-content: space-between; }
+	header { padding: 5px 3px; scroll-margin-top: 12px; }
+	header p { font-size: 15px; }
+	.pack, .uv { background: var(--warm); padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+	.pack { flex-wrap: wrap; gap: 10px 18px; }
+	.pack span { gap: 5px; }
+	.overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+	.moment { display: grid; grid-template-columns: 1fr 40px 55px 50px 39px; gap: 6px; align-items: center; text-align: right; min-height: 62px; }
+	.moment + .moment { border-top: 1px solid var(--grid); }
+	.moment div, .key span:first-child { text-align: left; }
+	.moment small { display: block; }
+	.moment strong { font-size: 17px; }
+	.key { min-height: 33px; font-size: 12px; color: var(--text-secondary); }
+	.rain { color: var(--series-rain); font-weight: 600; }
+	.uv { margin-top: 10px; }
+	.week .line { margin: 3px 6px 10px; }
+	.day { width: 100%; display: grid; grid-template-columns: 62px 42px 1fr 56px 45px 25% 40px; gap: 6px; align-items: center; text-align: right; background: none; color: inherit; font-weight: 400; padding: 8px; }
+	.day > :first-child, .day > :nth-child(3) { text-align: left; }
+	.day[aria-pressed="true"], .day:hover { background: var(--mint); }
+	.low { color: var(--text-secondary); }
+	.track, .track i { display: block; border-radius: 6px; height: 6px; background: var(--grid); }
+	.track i { min-width: 3px; background: linear-gradient(90deg,#60aaa9,#f0af47); }
+	.controls, .alerts { flex-wrap: wrap; margin: 10px 0; }
+	.controls { align-items: end; }
+	.controls label { flex: 1; display: grid; gap: 5px; font-size: 13px; min-width: 112px; }
+	select, input { min-width: 0; box-sizing: border-box; width: 100%; min-height: 44px; font: inherit; font-size: 16px; border-radius: 9px; padding: 7px; border: 1px solid var(--grid); background: var(--surface-1); color: inherit; accent-color: var(--accent); }
+	.error { color: var(--critical); }
+	details { border-top: 1px solid var(--grid); min-width: 0; }
+	details + details { margin-top: -14px; }
+	summary { min-height: 50px; cursor: pointer; display: flex; align-items: center; font-weight: 600; gap: 9px; padding: 0 4px; }
+	summary::-webkit-details-marker { display: none; }
+	summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(45deg); margin: 0 4px 4px 0; }
+	summary small { font-weight: 400; margin-left: auto; }
+	details[open] summary::after { transform: rotate(225deg); }
+	details p { margin: 6px 0 12px; }
+	a { color: inherit; }
+	footer { text-align: center; font-size: 12px; color: var(--text-muted); }
+	@media (max-width: 680px) {
+		main { padding-inline: 12px; gap: 12px; }
+		.overview { grid-template-columns: 100%; gap: 12px; }
+		main :global(.card) { padding: 12px; }
+		.moment { min-height: 51px; grid-template-columns: 1fr 32px 43px 46px 32px; }
+		.day { grid-template-columns: 42px 31px 1fr 36px 28px 29px; gap: 3px; font-size: 12px; padding: 6px 3px; }
+		.track { display: none; }
+		.pack { font-size: 12px; padding: 10px; gap: 8px; }
+		.pack span { gap: 3px; }
+		header :global(svg) { width: 62px; height: 62px; }
+		h1 { font-size: 30px; }
+		header p { font-size: 13px; }
+		details + details { margin-top: -12px; }
 	}
-
-	.settings-group { display: grid; gap: 10px; }
-	.settings-group h2 { font-size: 15px; margin: 0; }
-	input[type="range"] { padding: 0; accent-color: var(--accent); }
-	.location-form { margin-top: 0; }
-	form {
-		display: grid;
-		gap: 12px;
-		margin-top: 12px;
-	}
-	label {
-		display: grid;
-		gap: 4px;
-		font-size: 13px;
-		color: var(--text-secondary);
-	}
-	.voice-settings { display: grid; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--grid); }
-	input, select {
-		min-width: 0;
-		max-width: 100%;
-		font: inherit;
-		font-size: 16px; /* stops iOS zooming on focus */
-		padding: 8px 10px;
-		border-radius: 10px;
-		border: 1px solid var(--grid);
-		background: var(--surface-1);
-		color: var(--text-primary);
-	}
-	.row {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 10px;
-	}
-	.error {
-		color: var(--critical);
-	}
-	.muted {
-		color: var(--text-secondary);
-		font-size: 14px;
-		margin-bottom: 10px !important;
-	}
-	button.secondary {
-		background: none;
-		color: var(--accent);
-		border: 1px solid var(--accent);
-	}
-	button:disabled {
-		opacity: 0.6;
-	}
-	.pulse {
-		animation: pulse 1.6s ease-in-out infinite;
-	}
-	@keyframes pulse {
-		50% {
-			box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.pulse {
-			animation: none;
-			outline: 3px solid var(--accent);
-		}
-	}
-	footer {
-		text-align: center;
-		font-size: 12px;
-		color: var(--text-muted);
-	}
-	footer a {
-		color: inherit;
+	@media(max-width:640px) {
+		.audio { width: 100%; margin-top: 5px; }
+		.audio button:first-child { flex: 1; }
 	}
 </style>

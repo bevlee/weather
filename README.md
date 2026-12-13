@@ -4,8 +4,9 @@
 
 [Weather](https://weather.bevsoft.com) is a SvelteKit PWA that gives you a daily forecast, clothing suggestions and a spoken briefing.
 
-- Swipe through seven days of forecasts, starting with today.
-- See temperatures and how warm or cool it will feel when you leave and head home.
+- Select a day from the seven-day outlook to see its forecast.
+- Compare feels-like temperatures, rain and UV for leaving home, lunch and heading home. Use **Edit times** to change these times.
+- Compare one-hour tennis sessions over up to three days, starting with the selected day.
 - Check the estimated window when clear-sky UV reaches 3 or higher.
 - Get advice on layers, wind and whether to take an umbrella.
 - Hear the briefing in a voice available on your device.
@@ -15,11 +16,11 @@ The forecast comes from [Open-Meteo](https://open-meteo.com/). The app remembers
 
 ## Finding a city
 
-Tap **Forecast city** to see eight popular choices for Australia, China, Japan, Indonesia or World. Tap the star beside a city to add or remove it from **Favourites** without changing the forecast. Favourites are saved in this browser on this device and appear first the next time you open the picker.
+Tap **Change city** to see eight popular choices for Australia, China, Japan, Indonesia or World. Tap the star beside a city to add or remove it from **Favourites** without changing the forecast. Favourites are saved in this browser on this device and appear first the next time you open the picker.
 
 For other places, choose **All cities**, then a country and state or territory (Australia), province or region (China), prefecture (Japan) or province (Indonesia). Choose **World** for other countries. Longer lists have alphabetical ranges. Tap a city name to change the forecast.
 
-The star beside **Forecast city** saves or removes the current city. Favourites appear most recently saved first and sync between tabs in this browser. The app stores city IDs and caches their labels locally.
+The star beside **Change city** saves or removes the current city. Favourites appear most recently saved first and sync between tabs in this browser. The app stores city IDs and caches their labels locally.
 
 **Use my location** requests a single position in an HTTPS browser after a tap. It requires permission. The browser compares that position with the bundled city list. It favours a featured centre within 8 km to avoid substituting an inner-city district. Otherwise it uses the closest listed place within 30 km. If the reported accuracy is worse than 25 km or no city is close enough, the previous forecast stays in place. These are approximate matching rules, not municipal boundaries. The app never watches for movement. Tap the button again after travelling.
 
@@ -74,10 +75,10 @@ A PWA can't start speaking on its own, but a Shortcuts automation can:
 
 Serve the production build over HTTPS. On iPhone, add it to the Home Screen,
 open the installed app, then choose **Turn on notifications**. Choose a city at
-the top of the page and save your commute and notification times below the forecast.
+the top of the page and set your notification time under **Daily forecast alert**.
 **Send test** checks delivery.
 The notification includes a short forecast and sunscreen window. Tapping opens the
-briefing and attempts to read it with the phone's voice; press **Play briefing**
+briefing and attempts to read it with the phone's voice; press **Listen to my day**
 if the browser requires another tap. Notifications cannot reliably start speech
 while the phone is locked.
 

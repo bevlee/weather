@@ -30,7 +30,7 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		const field = page.locator('#city-picker');
 		const locate = page.getByRole('button', { name: 'Use my location' });
 		const expectCity = async place => {
-			await page.waitForFunction(city => document.querySelector('#city-picker')?.textContent.trim() === city &&
+			await page.waitForFunction(city => document.querySelector('#city-picker strong')?.textContent.trim() === city &&
 				document.title.includes(city) && !document.querySelector('#city-picker').disabled, place);
 		};
 		const photo = async name => {
@@ -63,12 +63,12 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await photo('beijing');
 		assert.equal(submissions.length, 1);
 		console.log('PASS quick picks, China device time zone and tap selection');
-		await page.getByRole('button', { name: 'Next day' }).tap();
-		await page.waitForFunction(() => document.querySelector('.day-controls')?.textContent.includes('Tomorrow'));
+		await page.locator('.day').nth(1).tap();
+		await page.waitForFunction(() => document.querySelector('header')?.textContent.includes('Tomorrow'));
 		await locate.tap();
 		await expectCity('Shanghai, China');
 		await photo('located');
-		assert.ok((await page.locator('.day-controls').innerText()).includes('Today'));
+		assert.ok((await page.locator('header').innerText()).includes('Today'));
 		assert.equal(submissions.length, 2);
 		assert.match(submissions[1], /1796236/);
 		assert.doesNotMatch(submissions[1], /31\.230|121\.473|latitude|longitude|accuracy|query/);
@@ -86,8 +86,8 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await field.tap();
 		assert.equal(await button('Favourites').getAttribute('aria-pressed'), 'true');
 		assert.equal(await page.locator('.choice').count(), 1);
-		assert.equal(await button('Favourite current forecast').getAttribute('aria-pressed'), 'true');
-		await button('Favourite current forecast').tap();
+		assert.equal(await button('Remove current city from favourites').getAttribute('aria-pressed'), 'true');
+		await button('Remove current city from favourites').tap();
 		await page.getByText(/Tap the star/).waitFor();
 		assert.equal(submissions.length, 2);
 		assert.equal(workers, 0);

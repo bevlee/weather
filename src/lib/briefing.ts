@@ -8,6 +8,7 @@ export interface Settings {
 	place: string;
 	/** Local time you leave for work, "HH:MM". */
 	leave: string;
+	lunch?: string;
 	/** Local time you head home, "HH:MM". */
 	home: string;
 	/** Local time for the morning push notification, "HH:MM". */
@@ -36,6 +37,7 @@ export interface Forecast {
 }
 
 export interface Moment {
+	code: number;
 	label: string;
 	temp: number;
 	feels: number;
@@ -65,6 +67,7 @@ export interface Briefing {
 	min: number;
 	max: number;
 	leave: Moment;
+	lunch: Moment;
 	home: Moment;
 	uv: UvSummary;
 	rainChance: number;
@@ -216,6 +219,7 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 	const homeAt = parseClock(settings.home);
 	const moment = (at: number): Moment => ({
 		label: formatClock(at),
+		code: allDay.reduce((a, b) => Math.abs(hourOf(a.time) - at) < Math.abs(hourOf(b.time) - at) ? a : b).code,
 		temp: Math.round(sample(allDay, at, 'temp')),
 		feels: Math.round(sample(allDay, at, 'feels')),
 		uv: Math.round(sample(allDay, at, 'uv')),
@@ -223,6 +227,7 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 		rain: Math.round(sample(allDay, at, 'rain'))
 	});
 	const leave = moment(leaveAt);
+	const lunch = moment(parseClock(settings.lunch ?? '12:00'));
 	const home = moment(homeAt);
 
 	const workday = allDay.filter((h) => {
@@ -280,7 +285,7 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 		body: `${settings.place}. UV ${uv.from ? `reaches ${UV_THRESHOLD} at about ${uv.from}.` : `stays below ${UV_THRESHOLD}.`} ${rain.recommendation}`
 	};
 
-	return { date, dayLabel, place: settings.place, conditions, min, max, leave, home, uv, rainChance, rainSummary, outfit, spoken, notification, hours };
+	return { date, dayLabel, place: settings.place, conditions, min, max, leave, lunch, home, uv, rainChance, rainSummary, outfit, spoken, notification, hours };
 }
 
 /** Calendar-day cards always start with today, including after the commute home. */

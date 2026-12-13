@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dayPlan, tennisForecast } from './planner';
 import { buildBriefing, buildWeek, formatClock, outfitFor, type Forecast, type HourPoint, type Settings } from './briefing';
 
 const settings: Settings = { lat: -33.87, lon: 151.21, place: 'Sydney', leave: '08:00', home: '17:30', notifyAt: '07:00' };
@@ -136,5 +137,35 @@ describe('seven-day forecast cards', () => {
 			expect(day.spoken).toContain(`a low of ${day.min} and a high of ${day.max}`);
 		}
 		expect(week[2].spoken).toMatch(/^Here is the forecast for Thursday/);
+	});
+});
+
+describe('forecast planner', () => {
+	it('uses noon by default and interpolates a custom lunch time', () => {
+		const data = forecast(h => ({ feels: h * 2 }));
+		expect(buildBriefing(data, settings, morning).lunch.feels).toBe(24);
+		const custom = buildBriefing(data, { ...settings, lunch: '13:30' }, morning);
+		expect(custom.lunch).toMatchObject({ label: '1:30pm', feels: 27 });
+	});
+
+	it('highlights storms and a late temperature drop even on a mostly clear day', () => {
+		const data = forecast(h => ({ feels: h < 16 ? 28 : 14, code: h === 16 ? 95 : 0 }));
+		const plan = dayPlan(buildBriefing(data, settings, morning));
+		expect(plan.headline).toContain('Storms possible around 4pm');
+		expect(plan.change).toContain('14° heading home');
+		expect(plan.pack).toEqual(['Jacket', 'Umbrella']);
+	});
+
+	it('uses the preceding hour for showers and the chosen tennis session', () => {
+		const data = forecast(h => h === 18 ? { rain: 80, rainMm: 1, code: 61 } : {});
+		const day = buildBriefing(data, settings, morning);
+		expect(dayPlan(day).headline).toBe('Rain likely 5pm–6pm');
+		expect(tennisForecast(day, 17)).toMatchObject({ wet: true, rain: 80 });
+		expect(tennisForecast(day, 12)).toMatchObject({ wet: false, rain: 0 });
+	});
+
+	it('keeps a mild dry day brief and avoids packing advice for overnight rain', () => {
+		const data = forecast(h => h === 2 ? { rain: 95, rainMm: 4 } : {});
+		expect(dayPlan(buildBriefing(data, settings, morning))).toMatchObject({ headline: 'Clear', pack: [] });
 	});
 });

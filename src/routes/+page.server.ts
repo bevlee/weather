@@ -42,7 +42,7 @@ export const actions: Actions = {
 	settings: async ({ request, cookies, fetch }) => {
 		const form = Object.fromEntries(await request.formData()) as Record<string, string>;
 		const current = readSettings(cookies);
-		const update: Record<string, unknown> = { leave: form.leave, home: form.home, notifyAt: form.notifyAt };
+		const update: Record<string, unknown> = { leave: form.leave, lunch: form.lunch, home: form.home, notifyAt: form.notifyAt };
 
 		const city = await findCity(form.cityId);
 		if (city) Object.assign(update, { lat: city.lat, lon: city.lon, place: cityLabel(city) });
