@@ -20,7 +20,7 @@ type DayInputs = Pick<Briefing, 'hours' | 'leave' | 'lunch' | 'home' | 'uv' | 'm
 
 export function dayPlan(day: DayInputs, rain: ReturnType<typeof rainAdvice>) {
 	const { hours, leave, lunch, home } = day;
-	const storm = hours.find(point => point.code >= 95);
+	const { storm } = rain;
 	const snow = hours.find(point => weatherKind(point.code) === 'Snow');
 	const midday = hours.find(point => hour(point) === 12) ?? hours[0];
 	const kind = storm ? 'Storms' : snow ? 'Snow' : rain.windows.length ? 'Showers' : weatherKind(midday.code);
@@ -28,7 +28,7 @@ export function dayPlan(day: DayInputs, rain: ReturnType<typeof rainAdvice>) {
 	const pack: string[] = [];
 	if (coldest < 8) pack.push('Coat');
 	else if (coldest < 18 || (home.feels <= 20 && lunch.feels - home.feels >= 8)) pack.push('Jacket');
-	if (rain.possible || storm) pack.push('Umbrella');
+	if (rain.possible) pack.push('Umbrella');
 	if (day.uv.from) pack.push('Sunscreen');
 
 	let headline: string = kind;
@@ -50,7 +50,7 @@ export function dayPlan(day: DayInputs, rain: ReturnType<typeof rainAdvice>) {
 		: Math.abs(lunch.feels - leave.feels) >= 5
 			? `Feels like ${leave.feels}° when you leave, ${lunch.feels}° at lunch.`
 			: `Low ${day.min}° · High ${day.max}°`;
-	return { kind, headline, change, pack } as const;
+	return { kind, headline, change, pack, umbrella: rain.recommendation } as const;
 }
 
 const packingNames: Record<string, string> = {

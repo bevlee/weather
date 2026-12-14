@@ -158,22 +158,30 @@ describe('forecast planner', () => {
 
 	it('highlights storms and a late temperature drop even on a mostly clear day', () => {
 		const data = forecast(h => ({ feels: h < 16 ? 28 : 14, code: h === 16 ? 95 : 0 }));
-		const plan = buildBriefing(data, settings, morning).plan;
+		const { plan, rainSummary } = buildBriefing(data, settings, morning);
+		expect(rainSummary).toContain('Bring an umbrella. Storms are possible around 4pm.');
 		expect(plan.headline).toContain('Storms possible around 4pm');
 		expect(plan.change).toContain('14° heading home');
 		expect(plan.pack).toEqual(['Jacket', 'Umbrella']);
+		expect(plan.umbrella).toBe('Bring an umbrella.');
 	});
 
 	it('uses the preceding hour for showers in the headline and speech', () => {
 		const data = forecast(h => h === 18 ? { rain: 80, rainMm: 1, code: 61 } : {});
 		const day = buildBriefing(data, settings, morning);
 		expect(day.plan.headline).toBe('Rain likely 5pm–6pm');
+		expect(day.plan.umbrella).toBe('Bring an umbrella.');
 		expect(day.spoken).toContain('Rain likely 5 pm to 6 pm.');
 		expect(day.spoken).toContain('Pack an umbrella.');
 	});
 
+	it('suggests a backup umbrella for uncertain showers', () => {
+		const data = forecast(h => h === 13 ? { rain: 40 } : {});
+		expect(buildBriefing(data, settings, morning).plan.umbrella).toContain('just in case');
+	});
+
 	it('keeps a mild dry day brief and avoids packing advice for overnight rain', () => {
 		const data = forecast(h => h === 2 ? { rain: 95, rainMm: 4 } : {});
-		expect(buildBriefing(data, settings, morning).plan).toMatchObject({ headline: 'Clear', pack: [] });
+		expect(buildBriefing(data, settings, morning).plan).toMatchObject({ headline: 'Clear', pack: [], umbrella: 'You probably won’t need an umbrella.' });
 	});
 });

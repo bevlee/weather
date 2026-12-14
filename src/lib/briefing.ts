@@ -247,7 +247,7 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 	const warmestFeels = Math.round(warmest.feels);
 	const rainPeak = allDay.reduce((peak, hour) => hour.rain > peak.rain ? hour : peak, allDay[0]);
 	const rainChance = Math.round(rainPeak.rain);
-	const rain = rainAdvice(allDay);
+	const rain = rainAdvice(allDay, hours.find(point => point.code >= 95));
 	const rainSummary = rain.summary;
 	const windiest = Math.round(Math.max(...daytime.map((h) => h.wind)));
 
@@ -271,7 +271,7 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 	if (home.feels <= leave.feels - 3 || outfitFor(home.feels) !== peakWear) {
 		outfit.push(`It feels like ${home.feels}° on the way home, so keep ${outfitFor(home.feels)} handy.`);
 	}
-	if (!rain.recommendation.startsWith('You probably')) outfit.push(rain.recommendation);
+	if (rain.possible) outfit.push(rain.recommendation);
 	if (windiest >= 35) outfit.push(`It'll be windy, up to ${windiest} km/h.`);
 	if (uv.from) outfit.push(`Bring sunglasses and a hat. UV peaks at ${uv.peak}.`);
 

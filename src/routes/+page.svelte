@@ -38,6 +38,7 @@
 	let iphoneSetup = $state<ReturnType<typeof IphoneSetup>>();
 	const b = $derived(data.week[activeDay] ?? data.briefing);
 	const plan = $derived(b?.plan);
+	const otherItems = $derived(plan?.pack.filter(item => item !== 'Umbrella') ?? []);
 	let utterance: SpeechSynthesisUtterance | undefined;
 	let speechTimeout: ReturnType<typeof setTimeout> | undefined;
 	const dateFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -316,6 +317,12 @@
 				</div>
 				<WeatherIcon kind={plan.kind} size={112}/>
 			</div>
+			<div class="umbrella" class:bring={plan.pack.includes('Umbrella')}>
+				<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M2 12a10 10 0 0 1 20 0Q17 9 12 12Q7 9 2 12ZM12 12v7q0 5 4 2M12 2V1"/>
+				</svg>
+				{plan.umbrella}
+			</div>
 			<div class="metrics">
 				<span>High <b>{b.max}°</b></span>
 				<span>Low <b>{b.min}°</b></span>
@@ -325,16 +332,14 @@
 			{#if activeDay !== 0}
 				<button class="today" type="button" onclick={() => selectDay(0)}>Back to today</button>
 			{/if}
-			{#if plan.pack.length || speechAvailable}
+			{#if otherItems.length || speechAvailable}
 				<div class="extras">
-					{#if plan.pack.length}
+					{#if otherItems.length}
 						<div class="pack"><b>Pack</b>
-							{#each plan.pack as item}
+							{#each otherItems as item}
 								<span>
 									<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										{#if item === 'Umbrella'}
-											<path d="M2 12a10 10 0 0 1 20 0Q17 9 12 12Q7 9 2 12ZM12 12v7q0 5 4 2M12 2V1"/>
-										{:else if item === 'Sunscreen'}
+										{#if item === 'Sunscreen'}
 											<path d="M5 2h14l-2 16H7ZM8 18v4h8v-4"/><circle cx="12" cy="9" r="3"/>
 										{:else}
 											<path d="M8 3l-5 4-2 13h4l2-9v10h10V11l2 9h4L21 7l-5-4-4 4ZM8 3h8M12 7v14"/>
@@ -549,6 +554,13 @@
 	.report, .line, .extras { justify-content: space-between; }
 	.date { font-size: 22px; font-weight: 650; letter-spacing: -.03em; flex-wrap: wrap; gap: 4px 12px; }
 	.date span { font-size: 14px; color: #c3e5dc; font-weight: 500; letter-spacing: 0; }
+	.umbrella {
+		display: flex; align-items: center; gap: 9px; margin-top: 16px;
+		width: fit-content; padding: 9px 12px; border-radius: 10px;
+		background: #d9f4eb; color: #103e39; font-size: 16px; font-weight: 650; line-height: 1.35;
+	}
+	.umbrella svg { flex-shrink: 0; }
+	.umbrella.bring { background: #ffe4a3; color: #47320a; }
 	.metrics { gap: 24px; margin-top: 16px; color: #d4eee7; flex-wrap: wrap; }
 	.metrics b { color: white; font-size: 22px; margin-left: 4px; letter-spacing: -.03em; }
 	header p { margin-top: 8px; color: #e0f4ee; font-size: 15px; }
@@ -625,6 +637,7 @@
 		h1 { font-size: clamp(26px, 7vw, 32px); }
 		header { padding: 18px; border-radius: 16px; }
 		header p { font-size: 14px; }
+		.umbrella { font-size: 14px; width: auto; margin-top: 12px; }
 		.metrics { justify-content: space-between; gap: 4px; font-size: 13px; }
 		.metrics b { font-size: 18px; margin-left: 1px; }
 		.extras { margin-top: 16px; padding-top: 12px; gap: 14px; }
