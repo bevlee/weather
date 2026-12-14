@@ -192,8 +192,18 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal(submissions.length, 5);
 		assert.match(submissions[4], /1622846/);
 		await page.setViewportSize({ width: 320, height: 680 });
-		await button('Edit times').tap();
+		await page.getByRole('link', { name: 'Why I made this' }).tap();
+		await page.waitForURL('**/#why-i-made-this');
+		await page.waitForFunction(() => document.querySelector('#why-i-made-this').getBoundingClientRect().bottom <= innerHeight);
+		await page.getByRole('link', { name: 'Back to My day' }).tap();
+		await page.waitForURL('**/#my-day');
+		await page.waitForFunction(() => document.querySelector('#my-day').getBoundingClientRect().top >= 0);
+		await expectCity('Ubud, Bali, Indonesia');
 		const fields = page.locator('.times input[type=time]');
+		await button('Edit times').tap();
+		await button('Cancel').tap();
+		await page.getByRole('button', { name: /Edit Lunch time/ }).tap();
+		assert.ok(await fields.nth(1).evaluate(el => el === document.activeElement));
 		const boxes = await fields.evaluateAll(inputs => inputs.map(input => input.getBoundingClientRect().toJSON()));
 		assert.equal(boxes.length, 3);
 		for (const [index, box] of boxes.entries()) {

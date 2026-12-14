@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SubmitFunction } from '$app/forms';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -32,6 +32,16 @@
 
 	let forecastHeader = $state<HTMLElement>();
 	let editTimes = $state(false);
+	let timeForm = $state<HTMLFormElement>();
+	const activities = ['Leave home', 'Lunch', 'Head home'];
+
+	async function openTimes(index = 0) {
+		timeError = '';
+		editTimes = true;
+		await tick();
+		timeForm?.querySelectorAll<HTMLInputElement>('input[type=time]')[index]?.focus();
+	}
+
 	let savingTimes = $state(false);
 	let timeError = $state('');
 	let voiceOpen = $state(false);
@@ -301,12 +311,19 @@
 	<title>{b ? `${b.min}–${b.max}° · ${b.place}` : 'Weather report'}</title>
 </svelte:head>
 
+{#snippet aboutLink()}
+	<a class="help" href="#why-i-made-this">
+		<span aria-hidden="true">?</span> Why I made this
+	</a>
+{/snippet}
+
 <main>
 	<form method="POST" action="?/location" aria-busy={changingCity} use:enhance={changeCity}>
 		<CityPicker place={data.settings.place} busy={changingCity} />
 		{#if cityError}<p class="error" role="alert">{cityError}</p>{/if}
 	</form>
 	{#if data.error || !b || !plan}
+		{@render aboutLink()}
 		<p class="error">{data.error ?? 'Forecast unavailable.'}</p>
 	{:else}
 		<header bind:this={forecastHeader} aria-live="polite">
@@ -384,12 +401,16 @@
 
 		<div class="overview">
 			<Card>
-				<div class="line">
-					<h2>{activeDay === 0 ? 'My day' : b.dayLabel}</h2>
-					<Button variant="ghost" aria-expanded={editTimes} onclick={() => editTimes = !editTimes}>{editTimes ? 'Cancel' : 'Edit times'}</Button>
+				<div class="line routine">
+					<h2 id="my-day" tabindex="-1">{activeDay === 0 ? 'My day' : b.dayLabel}</h2>
+					{@render aboutLink()}
+					<Button variant="ghost" aria-expanded={editTimes} onclick={() => {
+						if (editTimes) editTimes = false;
+						else void openTimes();
+					}}>{editTimes ? 'Cancel' : 'Edit times'}</Button>
 				</div>
 				{#if editTimes}
-					<form class="controls times" action="?/settings" method="POST" use:enhance={saveTimes}>
+					<form bind:this={timeForm} class="controls times" action="?/settings" method="POST" use:enhance={saveTimes}>
 						<input type="hidden" name="query" value={data.settings.place}/>
 						<label>Leave home<input type="time" required name="leave" value={data.settings.leave}/></label>
 						<label>Lunch<input type="time" required name="lunch" value={data.settings.lunch ?? '12:00'}/></label>
@@ -401,7 +422,13 @@
 					<div class="moment key"><span>When</span><span></span><span>Feels like</span><span>Rain</span><span>UV</span></div>
 					{#each [b.leave, b.lunch, b.home] as moment, i}
 						<div class="moment" class:past={now >= moment.scheduledAt + 60_000}>
-							<div><b>{['Leave home', 'Lunch', 'Head home'][i]}</b><small>{moment.label}</small></div>
+							<button type="button" class="edit-moment" aria-label={`Edit ${activities[i]} time, ${moment.label}`} onclick={() => openTimes(i)}>
+								<b>{moment.label}</b>
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+									<path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z"/>
+								</svg>
+								<small>{activities[i]}</small>
+							</button>
 							<span class="condition" role="img" aria-label={weatherKind(moment.code)}><WeatherIcon kind={weatherKind(moment.code)}/></span>
 							<strong>{moment.feels}°</strong>
 							<span class="rain">{moment.rain}%</span>
@@ -510,6 +537,18 @@
 		{/if}
 	</details>
 
+	<section class="about" aria-labelledby="why-i-made-this">
+		<h2 id="why-i-made-this" tabindex="-1">Why I made this</h2>
+		<p>When I’m heading out the door, I want to know whether to grab an umbrella. If it’s sunny now but pouring when I head home, I still want to take it with me.</p>
+		<p>That’s why I built the forecast around three moments in my day. How cold will it feel when I leave home? Will I need sunscreen at lunch? Will it rain on the way back?</p>
+		<p>You can make it fit your routine, too. Choose your city, tap a time in <strong>My day</strong> and save the times you’re usually out.</p>
+		{#if b && plan && !data.error}
+			<a href="#my-day">Back to {activeDay === 0 ? 'My day' : b.dayLabel} <span aria-hidden="true">↑</span></a>
+		{:else}
+			<a href="#city-picker">Choose a city <span aria-hidden="true">↑</span></a>
+		{/if}
+	</section>
+
 	<footer>
 		Forecast from <a href="https://open-meteo.com/">Open-Meteo</a> ·
 		City data adapted from <a href="https://www.geonames.org/">GeoNames</a>
@@ -581,7 +620,37 @@
 	.moment.past .condition { filter: saturate(.4); opacity: .7; }
 	.moment.past b, .moment.past strong, .moment.past .rain { font-weight: 500; }
 	.moment + .moment { border-top: 1px solid var(--grid); }
-	.moment div, .key span:first-child { text-align: left; }
+	.key span:first-child { text-align: left; }
+	.edit-moment {
+		background: transparent; color: inherit; font-size: 16px; line-height: 1.35;
+		padding: 4px 0; text-align: left; border-radius: 6px;
+	}
+	.edit-moment svg { color: var(--text-secondary); margin-left: 3px; }
+	.edit-moment small { font-weight: 400; }
+	.edit-moment:hover b, .edit-moment:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+	.routine { flex-wrap: wrap; gap: 4px; }
+	.routine :global(button[data-slot]) { margin-left: auto; padding-inline: 6px; font-size: 13px; }
+	.help {
+		display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 8px;
+		box-sizing: border-box; min-height: 44px; border-radius: 9px; justify-self: start;
+		color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none;
+	}
+	.help span {
+		display: grid; place-items: center; border: 1.5px solid; border-radius: 50%;
+		width: 16px; height: 16px; font-size: 12px; line-height: 1;
+	}
+	.help:hover, .help:focus-visible { background: var(--mint); }
+	.about {
+		padding: clamp(18px, 4vw, 32px); border-radius: 16px; background: var(--mint);
+		font-size: 15px; line-height: 1.6;
+	}
+	main .about h2 { font-size: 22px; }
+	.about p { max-width: 65ch; margin-top: 10px; }
+	.about a {
+		display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 6px;
+		color: var(--accent); font-weight: 600; text-underline-offset: 3px;
+	}
+	#my-day, #why-i-made-this { scroll-margin-top: max(32px, env(safe-area-inset-top)); }
 	.moment small { display: block; }
 	.moment strong { font-size: 17px; }
 	.key { min-height: 33px; font-size: 12px; color: var(--text-secondary); }
@@ -590,7 +659,11 @@
 	.window { flex-basis: 100%; }
 	.condition { display: grid; place-items: center; }
 	.install-guide { margin-top: -14px; }
-	.moment div { overflow-wrap: anywhere; }
+	@container (max-width: 300px) {
+		.edit-moment { font-size: 14px; }
+		.help { padding-inline: 3px; font-size: 12px; }
+		.routine :global(button[data-slot]) { padding-inline: 2px; }
+	}
 	.week { min-width: 0; padding-block: clamp(14px, 2vw, 20px); }
 	.week .line { min-height: 44px; margin: 0 6px 4px; }
 	.day { width: 100%; display: grid; grid-template-columns: 46px 34px 1fr 42px 32px 32px; gap: 6px; align-items: center; text-align: right; background: none; color: inherit; font-weight: 400; padding: 5px; }
