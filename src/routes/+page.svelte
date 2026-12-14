@@ -2,6 +2,8 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import Button from '#lib/ui/Button.svelte';
+	import Card from '#lib/ui/Card.svelte';
 	import CityPicker from '#lib/CityPicker.svelte';
 	import { dayName, weatherKind } from '#lib/planner.ts';
 	import IphoneSetup from '#lib/IphoneSetup.svelte';
@@ -283,104 +285,116 @@
 
 <main>
 	<form method="POST" action="?/location" aria-busy={changingCity} use:enhance={changeCity}>
-		<CityPicker place={data.settings.place} busy={changingCity}>
-			{#snippet actions()}
-				{#if b && speechAvailable}
-					<div class="audio">
-						<button type="button" class:pulse={fromNotification && !speaking} onclick={toggleSpeech} aria-pressed={speaking}>
-							{speaking ? '■ Stop' : activeDay === 0 ? '▶ Listen to my day' : '▶ Listen to forecast'}
-						</button>
-						<button type="button" class="voice" aria-expanded={voiceOpen} onclick={() => voiceOpen = !voiceOpen}>Voice {voiceOpen ? '⌃' : '⌄'}</button>
-					</div>
-				{/if}
-			{/snippet}
-		</CityPicker>
+		<CityPicker place={data.settings.place} busy={changingCity} />
 		{#if cityError}<p class="error" role="alert">{cityError}</p>{/if}
 	</form>
-	{#if voiceOpen && speechAvailable}
-		<section class="card controls" aria-label="Read aloud">
-			<label>Voice
-				<select bind:value={voiceURI} onchange={saveVoice}>
-					<option value="">Device default</option>
-					{#if voiceURI && !voices.some(v => v.voiceURI === voiceURI)}<option value={voiceURI}>Saved voice unavailable</option>{/if}
-					{#each voices.filter(v => v.lang.startsWith('en') || v.voiceURI === voiceURI) as voice (voice.voiceURI)}
-						<option value={voice.voiceURI}>{voice.name} · {voice.lang}</option>
-					{/each}
-				</select>
-			</label>
-			<label>Speed · {Number(voiceRate).toFixed(1)}×
-				<input type="range" min="0.8" max="1.2" step="0.1" bind:value={voiceRate} onchange={saveVoice} />
-			</label>
-			<button type="button" class="secondary" onclick={() => speak('This is your weather forecast.')}>Try voice</button>
-			{#if iphoneSetup}
-				<button type="button" class="link" onclick={() => iphoneSetup?.showVoice()}>Set up Siri or alarm</button>
-			{/if}
-		</section>
-	{/if}
-	{#if voiceMessage}<p role="status">{voiceMessage}</p>{/if}
 	{#if data.error || !b || !plan}
 		<p class="error">{data.error ?? 'Forecast unavailable.'}</p>
 	{:else}
 		<header bind:this={forecastHeader} aria-live="polite">
-			<div>
-				<small>{b.dayLabel}{activeDay < 2 ? ' · ' + dateFormat.format(new Date(b.date)) : ''}</small>
-				<h1>{plan.headline}</h1>
-				<p>{plan.change}</p>
+			<div class="report">
+				<div>
+					<div class="date">{b.dayLabel}{#if activeDay < 2}<span>{dateFormat.format(new Date(b.date))}</span>{/if}</div>
+					<h1>{plan.headline}</h1>
+				</div>
+				<WeatherIcon kind={plan.kind} size={112}/>
 			</div>
-			<WeatherIcon kind={plan.kind} size={86}/>
+			<div class="metrics">
+				<span>High <b>{b.max}°</b></span>
+				<span>Low <b>{b.min}°</b></span>
+				<span>Rain <b>{b.rainChance}%</b></span>
+			</div>
+			{#if plan.change !== `Low ${b.min}° · High ${b.max}°`}<p>{plan.change}</p>{/if}
+			{#if activeDay !== 0}
+				<button class="today" type="button" onclick={() => selectDay(0)}>Back to today</button>
+			{/if}
+			{#if plan.pack.length || speechAvailable}
+				<div class="extras">
+					{#if plan.pack.length}
+						<div class="pack"><b>Pack</b>
+							{#each plan.pack as item}
+								<span>
+									<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										{#if item === 'Umbrella'}
+											<path d="M2 12a10 10 0 0 1 20 0Q17 9 12 12Q7 9 2 12ZM12 12v7q0 5 4 2M12 2V1"/>
+										{:else if item === 'Sunscreen'}
+											<path d="M5 2h14l-2 16H7ZM8 18v4h8v-4"/><circle cx="12" cy="9" r="3"/>
+										{:else}
+											<path d="M8 3l-5 4-2 13h4l2-9v10h10V11l2 9h4L21 7l-5-4-4 4ZM8 3h8M12 7v14"/>
+										{/if}
+									</svg>{item}
+								</span>
+							{/each}
+						</div>
+					{/if}
+					{#if speechAvailable}
+						<div class="audio">
+							<button type="button" class:pulse={fromNotification && !speaking} onclick={toggleSpeech} aria-pressed={speaking}>
+								{speaking ? '■ Stop' : activeDay === 0 ? '▶ Listen to my day' : '▶ Listen to forecast'}
+							</button>
+							<button type="button" class="voice" aria-expanded={voiceOpen} onclick={() => voiceOpen = !voiceOpen}>Voice {voiceOpen ? '⌃' : '⌄'}</button>
+						</div>
+					{/if}
+				</div>
+			{/if}
 		</header>
-		{#if plan.pack.length}
-			<div class="pack"><b>Pack</b>
-				{#each plan.pack as item}
-					<span>
-						<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							{#if item === 'Umbrella'}
-								<path d="M2 12a10 10 0 0 1 20 0Q17 9 12 12Q7 9 2 12ZM12 12v7q0 5 4 2M12 2V1"/>
-							{:else if item === 'Sunscreen'}
-								<path d="M5 2h14l-2 16H7ZM8 18v4h8v-4"/><circle cx="12" cy="9" r="3"/>
-							{:else}
-								<path d="M8 3l-5 4-2 13h4l2-9v10h10V11l2 9h4L21 7l-5-4-4 4ZM8 3h8M12 7v14"/>
-							{/if}
-						</svg>{item}
-					</span>
-				{/each}
-			</div>
+		{#if voiceOpen && speechAvailable}
+			<section class="card controls" aria-label="Read aloud">
+				<label>Voice
+					<select bind:value={voiceURI} onchange={saveVoice}>
+						<option value="">Device default</option>
+						{#if voiceURI && !voices.some(v => v.voiceURI === voiceURI)}<option value={voiceURI}>Saved voice unavailable</option>{/if}
+						{#each voices.filter(v => v.lang.startsWith('en') || v.voiceURI === voiceURI) as voice (voice.voiceURI)}
+							<option value={voice.voiceURI}>{voice.name} · {voice.lang}</option>
+						{/each}
+					</select>
+				</label>
+				<label>Speed · {Number(voiceRate).toFixed(1)}×
+					<input type="range" min="0.8" max="1.2" step="0.1" bind:value={voiceRate} onchange={saveVoice} />
+				</label>
+				<button type="button" class="secondary" onclick={() => speak('This is your weather forecast.')}>Try voice</button>
+				{#if iphoneSetup}
+					<button type="button" class="link" onclick={() => iphoneSetup?.showVoice()}>Set up Siri or alarm</button>
+				{/if}
+			</section>
 		{/if}
+		{#if voiceMessage}<p role="status">{voiceMessage}</p>{/if}
 
 		<div class="overview">
-			<section class="card">
+			<Card>
 				<div class="line">
 					<h2>{activeDay === 0 ? 'My day' : b.dayLabel}</h2>
-					<button class="link" type="button" aria-expanded={editTimes} onclick={() => editTimes = !editTimes}>{editTimes ? 'Cancel' : 'Edit times'}</button>
+					<Button variant="ghost" aria-expanded={editTimes} onclick={() => editTimes = !editTimes}>{editTimes ? 'Cancel' : 'Edit times'}</Button>
 				</div>
 				{#if editTimes}
-					<form class="controls" action="?/settings" method="POST" use:enhance={saveTimes}>
+					<form class="controls times" action="?/settings" method="POST" use:enhance={saveTimes}>
 						<input type="hidden" name="query" value={data.settings.place}/>
 						<label>Leave home<input type="time" required name="leave" value={data.settings.leave}/></label>
 						<label>Lunch<input type="time" required name="lunch" value={data.settings.lunch ?? '12:00'}/></label>
 						<label>Head home<input type="time" required name="home" value={data.settings.home}/></label>
-						<button disabled={savingTimes}>{savingTimes ? 'Saving…' : 'Save times'}</button>
+						<Button type="submit" disabled={savingTimes}>{savingTimes ? 'Saving…' : 'Save times'}</Button>
 						{#if timeError}<p class="error" role="alert">{timeError}</p>{/if}
 					</form>
+				{:else}
+					<div class="moment key"><span>When</span><span></span><span>Feels like</span><span>Rain</span><span>UV</span></div>
+					{#each [b.leave, b.lunch, b.home] as moment, i}
+						<div class="moment">
+							<div><b>{['Leave home', 'Lunch', 'Head home'][i]}</b><small>{moment.label}</small></div>
+							<span class="condition" role="img" aria-label={weatherKind(moment.code)}><WeatherIcon kind={weatherKind(moment.code)}/></span>
+							<strong>{moment.feels}°</strong>
+							<span class="rain">{moment.rain}%</span>
+							<b>{moment.uv}</b>
+						</div>
+					{/each}
 				{/if}
-				<div class="moment key"><span>When</span><span></span><span>Feels like</span><span>Rain</span><span>UV</span></div>
-				{#each [b.leave, b.lunch, b.home] as moment, i}
-					<div class="moment">
-						<div><b>{['Leave home', 'Lunch', 'Head home'][i]}</b><small>{moment.label}</small></div>
-						<span class="condition" role="img" aria-label={weatherKind(moment.code)}><WeatherIcon kind={weatherKind(moment.code)}/></span>
-						<strong>{moment.feels}°</strong>
-						<span class="rain">{moment.rain}%</span>
-						<b>{moment.uv}</b>
-					</div>
-				{/each}
 				<div class="uv">
 					<b>Peak UV {b.uv.peak} · {b.uv.category}</b>
 					{#if b.uv.peak > 0}<span>{' at ' + b.uv.peakAt}</span>{/if}
 					{#if b.uv.from}<span class="window">Sun protection {b.uv.from}–{b.uv.until}</span>{/if}
 				</div>
-			</section>
+			</Card>
 
-			<section class="card week" aria-label="Weekly forecast">
+			<section class="week" aria-label="Weekly forecast">
 				<div class="line"><h2>{data.week.length === 7 ? 'Next 7 days' : 'Forecast'}</h2><small>Rain · Low / High</small></div>
 				{#each data.week as day, i (day.date)}
 					{@const kind = day.plan.kind}
@@ -490,13 +504,13 @@
 	.video-link { margin-top: 10px !important; text-align: center; font-size: 13px; }
 	.video-link a { color: var(--text-secondary); }
 	main {
-		max-width: 896px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+		max-width: 960px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
 		display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 14px; line-height: 1.45;
 		font-variant-numeric: tabular-nums;
 	}
 	main :global(.card) { border: 1px solid var(--grid); border-radius: 17px; background: var(--surface-2); padding: 15px; min-width: 0; }
 	h1, main :global(h2), p { margin: 0; }
-	h1 { font: 500 clamp(32px, 5vw, 42px)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 6px 0; }
+	h1 { font-size: clamp(32px, 5vw, 50px); line-height: 1.08; letter-spacing: -.045em; margin-top: 8px; text-wrap: balance; }
 	main :global(h2) { font-size: 16px; letter-spacing: -.03em; }
 	main :global(small), .muted { color: var(--text-secondary); font-size: 12px; }
 	button {
@@ -504,18 +518,35 @@
 		color: var(--surface-2); background: var(--accent); cursor: pointer; border: 0; border-radius: 11px;
 	}
 	button:disabled { opacity: .65; }
-	button.secondary, .voice { color: var(--accent); background: var(--mint); }
+	button.secondary { color: var(--accent); background: var(--mint); }
 	button.pulse { outline: 2px solid var(--gold); }
 	button.link { background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; padding: 0; min-height: 44px; }
-	.audio { display: flex; margin-left: auto; gap: 7px; }
-	header, .line, .pack, .pack span, .controls, .alerts { display: flex; align-items: center; gap: 10px; }
-	header, .line { justify-content: space-between; }
-	header { padding: 5px 3px; scroll-margin-top: 12px; }
-	header p { font-size: 15px; }
-	.pack, .uv { background: var(--warm); padding: 10px 12px; border-radius: 12px; font-size: 13px; }
-	.pack { flex-wrap: wrap; gap: 10px 18px; }
+	header {
+		padding: clamp(20px, 4vw, 36px); border-radius: 20px; color: white;
+		background: radial-gradient(ellipse at 100% 0%, #48958d, transparent 55%), linear-gradient(110deg, #103e39, #185b55);
+		scroll-margin-top: 12px;
+	}
+	.report, .date, .metrics, .extras, .audio, .line, .pack, .pack span, .controls, .alerts {
+		display: flex; align-items: center; gap: 10px;
+	}
+	.report, .line, .extras { justify-content: space-between; }
+	.date { font-size: 22px; font-weight: 650; letter-spacing: -.03em; flex-wrap: wrap; gap: 4px 12px; }
+	.date span { font-size: 14px; color: #c3e5dc; font-weight: 500; letter-spacing: 0; }
+	.metrics { gap: 24px; margin-top: 16px; color: #d4eee7; flex-wrap: wrap; }
+	.metrics b { color: white; font-size: 22px; margin-left: 4px; letter-spacing: -.03em; }
+	header p { margin-top: 8px; color: #e0f4ee; font-size: 15px; }
+	.extras { margin-top: 22px; padding-top: 16px; border-top: 1px solid #ffffff38; flex-wrap: wrap; }
+	.pack { flex-wrap: wrap; gap: 10px 18px; font-size: 14px; }
 	.pack span { gap: 5px; }
-	.overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+	.audio { margin-left: auto; gap: 6px; }
+	header button { background: #ffffff19; color: white; border: 1px solid #ffffff30; border-radius: 9px; }
+	header button:hover { background: #ffffff30; }
+	header button:focus-visible { outline-color: white; }
+	.today { margin-top: 12px; }
+	.uv { background: var(--warm); padding: 12px; border-radius: 10px; font-size: 13px; }
+	.overview { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; }
+	.overview :global([data-slot="card"]) { container-type: inline-size; }
+	.overview :global([data-slot="card"] h2) { font-size: 21px; }
 	.moment { display: grid; grid-template-columns: 1fr 32px 64px 48px 30px; gap: 6px; align-items: center; text-align: right; min-height: 68px; }
 	.moment + .moment { border-top: 1px solid var(--grid); }
 	.moment div, .key span:first-child { text-align: left; }
@@ -528,8 +559,7 @@
 	.condition { display: grid; place-items: center; }
 	.install-guide { margin-top: -14px; }
 	.moment div { overflow-wrap: anywhere; }
-	.week { display: flex; flex-direction: column; }
-	.week .day { flex: 1; }
+	.week { min-width: 0; padding-block: clamp(14px, 2vw, 20px); }
 	.week .line { min-height: 44px; margin: 0 6px 4px; }
 	.day { width: 100%; display: grid; grid-template-columns: 46px 34px 1fr 42px 32px 32px; gap: 6px; align-items: center; text-align: right; background: none; color: inherit; font-weight: 400; padding: 5px; }
 	.day > :first-child, .day > :nth-child(3) { text-align: left; }
@@ -539,6 +569,10 @@
 	.controls { align-items: end; }
 	.controls label { flex: 1; display: grid; gap: 5px; font-size: 13px; min-width: 112px; }
 	select, input { min-width: 0; box-sizing: border-box; width: 100%; min-height: 44px; font: inherit; font-size: 16px; border-radius: 9px; padding: 7px; border: 1px solid var(--grid); background: var(--surface-1); color: inherit; accent-color: var(--accent); }
+	.times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
+	.times label { min-width: 0; }
+	.times :global(button), .times p { grid-column: 1 / -1; }
+	input[type="time"] { max-width: 100%; min-inline-size: 0; height: 46px; }
 	.error { color: var(--critical); }
 	details { border-top: 1px solid var(--grid); min-width: 0; }
 	details + details { margin-top: -14px; }
@@ -550,25 +584,41 @@
 	details p { margin: 6px 0 12px; }
 	a { color: inherit; }
 	footer { text-align: center; font-size: 12px; color: var(--text-muted); }
-	@media (min-width:681px) and (max-width:820px) {
-		.day { grid-template-columns: 40px 30px 1fr 33px 26px 28px; padding: 4px; gap: 3px; font-size: 12px; }
-		.moment { grid-template-columns: 1fr 30px 58px 40px 24px; gap: 4px; }
+	@media (min-width: 801px) and (max-width: 900px) {
+		.day { grid-template-columns: 40px 30px 1fr 33px 28px 30px; padding: 4px; gap: 3px; font-size: 12px; }
 	}
-	@media (max-width: 680px) {
-		main { padding-inline: 12px; gap: 12px; }
+	@media (max-width: 800px) {
 		.overview { grid-template-columns: 100%; gap: 12px; }
+		.week { padding-block: 0; }
+	}
+	@media (max-width: 600px) {
+		main { padding-inline: 12px; gap: 12px; }
 		main :global(.card) { padding: 12px; }
-		.moment { min-height: 51px; grid-template-columns: 1fr 30px 56px 37px 24px; }
-		.day { grid-template-columns: 42px 31px 1fr 36px 28px 29px; gap: 3px; font-size: 12px; padding: 6px 3px; }
-		.pack { font-size: 12px; padding: 10px; gap: 8px; }
+		.moment { min-height: 60px; grid-template-columns: 1fr 30px 56px 37px 24px; gap: 5px; }
+		.moment.key { min-height: 34px; }
+		.day { grid-template-columns: 44px 31px 1fr 36px 30px 30px; gap: 3px; font-size: 12px; padding: 6px 3px; }
+		.pack { font-size: 13px; gap: 8px; }
 		.pack span { gap: 3px; }
-		header :global(svg) { width: 62px; height: 62px; }
-		h1 { font-size: 30px; }
-		header p { font-size: 13px; }
+		.report :global(svg) { width: 68px; height: 68px; }
+		.date { font-size: 19px; }
+		.date span { font-size: 13px; }
+		h1 { font-size: clamp(26px, 7vw, 32px); }
+		header { padding: 18px; border-radius: 16px; }
+		header p { font-size: 14px; }
+		.metrics { justify-content: space-between; gap: 4px; font-size: 13px; }
+		.metrics b { font-size: 18px; margin-left: 1px; }
+		.extras { margin-top: 16px; padding-top: 12px; gap: 14px; }
+		.audio { width: 100%; }
+		.audio button:first-child { flex: 1; }
 		details + details, .install-guide { margin-top: -12px; }
 	}
-	@media(max-width:640px) {
-		.audio { width: 100%; margin-top: 5px; }
-		.audio button:first-child { flex: 1; }
+	@container (max-width: 440px) {
+		.times { grid-template-columns: 100%; gap: 12px; margin: 14px 0; }
+		.times label { grid-template-columns: 1fr minmax(136px, 52%); align-items: center; font-size: 14px; font-weight: 500; }
+	}
+	@media (max-width: 360px) {
+		.moment { font-size: 12px; grid-template-columns: 1fr 26px 54px 36px 20px; gap: 3px; }
+		.moment.key { font-size: 11px; }
+		.pack { font-size: 12px; }
 	}
 </style>

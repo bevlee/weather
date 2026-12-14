@@ -41,6 +41,8 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		let workers = 0;
 		page.on('worker', () => workers++);
 		await page.goto(base, { waitUntil: 'networkidle' });
+		assert.equal((await locate.innerText()).trim(), 'Use my location');
+		assert.doesNotMatch(await field.innerText(), /Change city/);
 		await field.tap();
 		assert.equal(await country.inputValue(), 'China');
 		for (const [nation, city] of [
@@ -154,6 +156,22 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal(workers, 1);
 		assert.equal(submissions.length, 5);
 		assert.match(submissions[4], /1622846/);
+		await page.setViewportSize({ width: 320, height: 680 });
+		await button('Edit times').tap();
+		const fields = page.locator('.times input[type=time]');
+		const boxes = await fields.evaluateAll(inputs => inputs.map(input => input.getBoundingClientRect().toJSON()));
+		assert.equal(boxes.length, 3);
+		for (const [index, box] of boxes.entries()) {
+			assert.equal(box.x, boxes[0].x);
+			assert.ok(box.height >= 44 && box.right <= 320);
+			if (index) assert.ok(box.top > boxes[index - 1].bottom);
+		}
+		assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+		await fields.nth(1).fill('12:45');
+		await button('Save times').tap();
+		await button('Edit times').waitFor();
+		await page.locator('.moment').getByText('12:45pm').waitFor();
+		console.log('PASS mobile time editor layout and save');
 		assert.deepEqual(external, []);
 		assert.deepEqual(errors, []);
 		console.log('PASS regional browsing, network recovery and choosing a saved regional city without reloading the directory');

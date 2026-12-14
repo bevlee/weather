@@ -1,14 +1,14 @@
 :root {
 	color-scheme: light dark;
-	--surface-1: #faf8ef;
-	--surface-2: #fffef9;
+	--surface-1: #f4f7f6;
+	--surface-2: #ffffff;
 	--text-primary: #1d4037;
 	--text-secondary: #506c62;
 	--text-muted: #5b7069;
-	--grid: #dedfd3;
+	--grid: #d9e3df;
 	--accent: #205846;
 	--mint: #deeee4;
-	--warm: #ffecc5;
+	--warm: #fff4da;
 	--gold: #a16a15;
 	--series-temp: #c35626;
 	--series-uv: #7055b1;

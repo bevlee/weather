@@ -47,7 +47,7 @@
 	li { display: flex; border-bottom: 1px solid var(--grid); }
 	button { background: none; color: var(--text-primary); border: none; font: inherit; cursor: pointer; min-height: 44px; }
 	button:focus-visible { outline: 2px solid var(--series-uv); outline-offset: -2px; }
-	button:hover { background: var(--surface-2); }
+	button:hover { background: var(--mint); }
 	.choice { flex: 1; text-align: left; padding: 8px; overflow-wrap: anywhere; }
 	.star { width: 44px; color: var(--text-secondary); fill: none; }
 	.star[aria-pressed="true"] { fill: currentColor; color: var(--series-uv); }
