@@ -18,6 +18,14 @@ function forecast(gen: (hour: number) => Partial<HourPoint>): Forecast {
 // 06:30 local on 24 Nov (AEDT = UTC+11)
 const morning = new Date('2026-11-23T19:30:00Z');
 
+it('places scheduled moments on the forecast city’s clock across UTC midnight', () => {
+	const [today, tomorrow] = buildWeek(forecast(() => ({})), { ...settings, lunch: '12:45' }, morning);
+	expect(today.leave.scheduledAt).toBe(Date.parse('2026-11-23T21:00:00Z'));
+	expect(today.lunch.scheduledAt).toBe(Date.parse('2026-11-24T01:45:00Z'));
+	expect(today.home.scheduledAt).toBe(Date.parse('2026-11-24T06:30:00Z'));
+	expect(tomorrow.leave.scheduledAt).toBe(Date.parse('2026-11-24T21:00:00Z'));
+});
+
 describe('formatClock', () => {
 	it('formats whole and fractional hours', () => {
 		expect(formatClock(8)).toBe('8am');

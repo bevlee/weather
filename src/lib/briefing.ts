@@ -38,6 +38,7 @@ export interface Forecast {
 }
 
 export interface Moment {
+	scheduledAt: number;
 	code: number;
 	label: string;
 	temp: number;
@@ -219,7 +220,9 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 
 	const leaveAt = parseClock(settings.leave);
 	const homeAt = parseClock(settings.home);
+	const localMidnight = Date.parse(date + 'T00:00:00Z') - forecast.utcOffsetSeconds * 1000;
 	const moment = (at: number): Moment => ({
+		scheduledAt: localMidnight + Math.round(at * 60) * 60_000,
 		label: formatClock(at),
 		code: allDay.reduce((a, b) => Math.abs(hourOf(a.time) - at) < Math.abs(hourOf(b.time) - at) ? a : b).code,
 		temp: Math.round(sample(allDay, at, 'temp')),

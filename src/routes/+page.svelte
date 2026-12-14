@@ -13,6 +13,23 @@
 
 	let { data, form }: PageProps = $props();
 	let activeDay = $state(0);
+	let now = $state(Date.now());
+
+	onMount(() => {
+		let timer: ReturnType<typeof setTimeout>;
+		function updateClock() {
+			clearTimeout(timer);
+			now = Date.now();
+			timer = setTimeout(updateClock, 60_000 - now % 60_000);
+		}
+		updateClock();
+		document.addEventListener('visibilitychange', updateClock);
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', updateClock);
+		};
+	});
+
 	let forecastHeader = $state<HTMLElement>();
 	let editTimes = $state(false);
 	let savingTimes = $state(false);
@@ -378,7 +395,7 @@
 				{:else}
 					<div class="moment key"><span>When</span><span></span><span>Feels like</span><span>Rain</span><span>UV</span></div>
 					{#each [b.leave, b.lunch, b.home] as moment, i}
-						<div class="moment">
+						<div class="moment" class:past={now >= moment.scheduledAt + 60_000}>
 							<div><b>{['Leave home', 'Lunch', 'Head home'][i]}</b><small>{moment.label}</small></div>
 							<span class="condition" role="img" aria-label={weatherKind(moment.code)}><WeatherIcon kind={weatherKind(moment.code)}/></span>
 							<strong>{moment.feels}°</strong>
@@ -548,6 +565,9 @@
 	.overview :global([data-slot="card"]) { container-type: inline-size; }
 	.overview :global([data-slot="card"] h2) { font-size: 21px; }
 	.moment { display: grid; grid-template-columns: 1fr 32px 64px 48px 30px; gap: 6px; align-items: center; text-align: right; min-height: 68px; }
+	.moment.past, .moment.past .rain, .moment.past small { color: var(--text-muted); }
+	.moment.past .condition { filter: saturate(.4); opacity: .7; }
+	.moment.past b, .moment.past strong, .moment.past .rain { font-weight: 500; }
 	.moment + .moment { border-top: 1px solid var(--grid); }
 	.moment div, .key span:first-child { text-align: left; }
 	.moment small { display: block; }
