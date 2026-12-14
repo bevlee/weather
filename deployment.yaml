@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: weather-report
-          image: ghcr.io/bevlee/weather:8f55bbb39d581a157146bdeb5f88c8cf9a64601c@sha256:c9e3b950ca2e51de74b5a1990c5e24f6f6da3a32ee37e81b5a0c6ee4a0fdd70d
+          image: ghcr.io/bevlee/weather:fbc6709662d3c65dab5e804fbeb5010b6c8aeb10@sha256:34158e2e3c604e075582c5279cc69fde8bb08ce410ad2eaf65b719c316f20347
           ports:
             - name: http
               containerPort: 3000
