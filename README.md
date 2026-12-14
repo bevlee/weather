@@ -6,7 +6,7 @@
 
 - Select a day from the seven-day outlook to see its forecast.
 - Compare feels-like temperatures, rain and UV for leaving home, lunch and heading home. Use **Edit times** to change these times.
-- Compare one-hour tennis sessions over up to three days, starting with the selected day.
+- Use **iPhone setup** for an alarm briefing and Home Screen or Lock Screen widgets.
 - Check the estimated window when clear-sky UV reaches 3 or higher.
 - Get advice on layers, wind and whether to take an umbrella.
 - Hear the briefing in a voice available on your device.
@@ -61,15 +61,15 @@ Optional defaults, used before you save settings: `DEFAULT_LAT`, `DEFAULT_LON`, 
 
 - `GET /api/briefing`: JSON briefing for your saved settings
 - `GET /api/briefing?format=text`: just the spoken text
-- Query overrides: `lat`, `lon`, `place`, `leave`, `home`
+- `GET /api/briefing?format=widget` returns the day plan, three daily times and UV forecast.
+- Pass `lat`, `lon`, `place`, `leave`, `lunch` and `home` to override saved settings.
 
-### Hands-free morning briefing with iOS Shortcuts
+### iPhone voice and widgets
 
-A PWA can't start speaking on its own, but a Shortcuts automation can:
+Choose a city and save your times first. Open **iPhone setup**. The link and script include the selected city's coordinates and times. Replace them after changing these settings. Both switch to tomorrow at your scheduled trip home in the forecast city's time zone.
 
-1. Shortcuts → Automation → **Time of Day** (for example 7:00am, weekdays) → Run Immediately
-2. **Get Contents of URL**: `https://<your-host>/api/briefing?format=text&lat=-33.87&lon=151.21&place=Sydney&leave=08:00&home=17:30`
-3. **Speak Text** (Contents of URL)
+- **Morning voice** — Copy the forecast link. Create a shortcut named My Weather with **Get Contents of URL** followed by **Speak Text** using the result. Run it once and allow access. Say “Siri, My Weather” or use **Automation → Alarm → Is Stopped**, select your alarm and run My Weather immediately. A Time of Day automation also works.
+- **Widgets** — Paste the generated script into [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) and run it once. Add the medium Home Screen or rectangular Lock Screen widget and select your script. iOS schedules updates. The script requests a refresh after 30 minutes and retries after 10 minutes on failure.
 
 ## Morning push notifications
 

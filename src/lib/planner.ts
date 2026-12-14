@@ -1,5 +1,5 @@
-import { formatClock, type Briefing, type HourPoint } from './briefing';
-import { rainAdvice } from './rain';
+import { formatClock, type Briefing, type HourPoint } from './briefing.ts';
+import type { rainAdvice } from './rain';
 
 export function weatherKind(code: number) {
 	if (code >= 95) return 'Storms';
@@ -16,9 +16,10 @@ const hour = (point: HourPoint) => Number(point.time.slice(11, 13));
 const weekday = new Intl.DateTimeFormat('en-AU', { weekday: 'short', timeZone: 'UTC' });
 export const dayName = (day: Briefing) => day.dayLabel === 'Today' ? 'Today' : weekday.format(new Date(day.date));
 
-export function dayPlan(day: Briefing) {
+type DayInputs = Pick<Briefing, 'hours' | 'leave' | 'lunch' | 'home' | 'uv' | 'min' | 'max'>;
+
+export function dayPlan(day: DayInputs, rain: ReturnType<typeof rainAdvice>) {
 	const { hours, leave, lunch, home } = day;
-	const rain = rainAdvice(hours);
 	const storm = hours.find(point => point.code >= 95);
 	const snow = hours.find(point => weatherKind(point.code) === 'Snow');
 	const midday = hours.find(point => hour(point) === 12) ?? hours[0];
@@ -26,7 +27,7 @@ export function dayPlan(day: Briefing) {
 	const coldest = Math.min(leave.feels, lunch.feels, home.feels);
 	const pack: string[] = [];
 	if (coldest < 8) pack.push('Coat');
-	else if (coldest < 18) pack.push('Jacket');
+	else if (coldest < 18 || (home.feels <= 20 && lunch.feels - home.feels >= 8)) pack.push('Jacket');
 	if (rain.possible || storm) pack.push('Umbrella');
 	if (day.uv.from) pack.push('Sunscreen');
 
@@ -52,24 +53,22 @@ export function dayPlan(day: Briefing) {
 	return { kind, headline, change, pack } as const;
 }
 
-export const sessions = [
-	{ name: 'Morning', start: 8 },
-	{ name: 'Lunch', start: 12 },
-	{ name: 'Evening', start: 17 }
-];
+const packingNames: Record<string, string> = {
+	Coat: 'a coat', Jacket: 'a jacket', Umbrella: 'an umbrella', Sunscreen: 'sunscreen'
+};
 
-export function tennisForecast(day: Briefing, start: number) {
-	const from = day.hours.find(point => hour(point) === start);
-	const to = day.hours.find(point => hour(point) === start + 1);
-	if (!from || !to) return;
-	// Precipitation describes the preceding hour. Temperature and wind are point readings.
-	const storm = Math.max(from.code, to.code) >= 95;
-	const wind = Math.round(Math.max(from.wind, to.wind));
-	const uv = Math.round(Math.max(from.uv, to.uv));
-	const wet = storm || to.rain >= 30 || (to.rainMm ?? 0) >= 0.2 || to.code >= 51;
-	const kind = storm ? 'Storms' : wet && to.code < 51 ? 'Showers' : weatherKind(to.code);
-	const label = storm ? 'Storm risk' : wet ? kind : wind >= 30 ? 'Windy'
-		: uv >= 11 ? 'Extreme UV' : uv >= 8 ? 'Very high UV' : uv >= 6 ? 'High UV' : 'Low rain risk';
-	return { date: day.date, name: dayName(day), kind, label, storm, wet, wind, uv,
-		rain: Math.round(to.rain), temp: Math.round(from.temp) } as const;
+export function spokenPlan(day: Pick<Briefing, 'place' | 'dayLabel' | 'plan' | 'leave' | 'home' | 'lunch' | 'uv'>) {
+	const { place, dayLabel, plan, leave, lunch, home, uv } = day;
+	const when = dayLabel === 'Today' || dayLabel === 'Tomorrow' ? dayLabel.toLowerCase() : 'on ' + dayLabel;
+	const items = plan.pack.map(name => packingNames[name]);
+	const packing = new Intl.ListFormat('en-AU').format(items);
+	const headline = plan.headline.replaceAll('°', ' degrees').replaceAll('–', ' to ').replaceAll(' · ', ', ');
+	const peak = uv.peak ? `UV peaks at ${uv.peak} around ${uv.peakAt}.` : 'UV stays low.';
+	return [
+		`${place} ${when}.`,
+		`${headline}.`,
+		packing && `Pack ${packing}.`,
+		`It’ll feel like ${leave.feels} degrees when you leave, ${lunch.feels} at lunch and ${home.feels} heading home.`,
+		peak
+	].filter(Boolean).join(' ').replace(/(\d)(am|pm)\b/g, '$1 $2');
 }

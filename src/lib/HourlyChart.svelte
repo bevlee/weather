@@ -240,6 +240,8 @@
 		font-size: 13px;
 	}
 	.table-view summary {
+		min-height: 44px;
+		line-height: 44px;
 		cursor: pointer;
 		color: var(--text-secondary);
 	}

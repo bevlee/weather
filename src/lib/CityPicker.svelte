@@ -89,7 +89,7 @@
 	}
 
 	async function toggleCurrent(event: MouseEvent) {
-		if (event instanceof PointerEvent && event.pointerType === 'touch') {
+		if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent && event.pointerType === 'touch') {
 			clearTimeout(hintTimer);
 			showHint = true;
 			hintTimer = setTimeout(() => showHint = false, 2500);
@@ -108,6 +108,15 @@
 		} finally {
 			saving = false;
 		}
+	}
+
+	function dismiss(event: MouseEvent | KeyboardEvent) {
+		if (!open) return;
+		if (event instanceof KeyboardEvent) {
+			if (event.key !== 'Escape') return;
+			trigger.focus();
+		} else if (event.target instanceof Node && trigger.form?.contains(event.target)) return;
+		open = false;
 	}
 
 	function togglePicker() {
@@ -191,6 +200,8 @@
 	}
 
 </script>
+
+<svelte:window onkeydown={dismiss} onclick={dismiss}/>
 
 <div class="picker">
 	<div class="heading">
@@ -294,7 +305,7 @@
 	#favourite-help { position: absolute; left: min(120px, 22%); top: 52px; pointer-events: none; z-index: 2; width: min(220px, 65%); font-size: 13px; background: var(--text-primary); color: var(--surface-1); padding: 12px; border-radius: 10px; visibility: hidden; }
 	.current-star:focus-visible + #favourite-help, #favourite-help.visible { visibility: visible; }
 	@media (hover: hover) { .current-star:hover + #favourite-help { visibility: visible; } }
-	.locate { width: 42px; }
+	.locate { width: 44px; }
 	@media(max-width: 640px) {
 		.heading { gap: 5px; }
 		.heading #city-picker { flex: 1; min-width: 108px; padding: 6px; gap: 4px; }

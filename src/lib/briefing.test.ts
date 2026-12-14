@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { dayPlan, tennisForecast } from './planner';
 import { buildBriefing, buildWeek, formatClock, outfitFor, type Forecast, type HourPoint, type Settings } from './briefing';
 
 const settings: Settings = { lat: -33.87, lon: 151.21, place: 'Sydney', leave: '08:00', home: '17:30', notifyAt: '07:00' };
@@ -90,7 +89,7 @@ describe('buildBriefing', () => {
 		const dryCommute = forecast((h) => ({ rain: h === 3 ? 90 : 0 }));
 		const overnight = buildBriefing(dryCommute, settings, morning);
 		expect(overnight.rainSummary).toContain('You probably won’t need an umbrella.');
-		expect(overnight.spoken).toContain(overnight.rainSummary);
+		expect(overnight.spoken).not.toContain('umbrella');
 	});
 
 	it('writes a short notification', () => {
@@ -103,10 +102,11 @@ describe('buildBriefing', () => {
 
 	it('produces speakable text without degree symbols', () => {
 		const b = buildBriefing(summer, settings, morning);
-		expect(b.spoken).toMatch(/^Good morning\. In Sydney/);
-		expect(b.spoken).toContain(`a low of ${b.min} and a high of ${b.max} degrees.`);
-		expect(b.spoken).toContain('UV will reach 3 at about 7:15am.');
-		expect(b.spoken).not.toMatch(/mild|Wear |feels like|Put on sunscreen|before going outside/);
+		expect(b.spoken).toContain('Sydney today.');
+		expect(b.spoken).toContain(`${b.leave.feels} degrees when you leave`);
+		expect(b.spoken).toContain(`${b.lunch.feels} at lunch`);
+		expect(b.spoken).toContain(`${b.home.feels} heading home`);
+		expect(b.spoken).toContain('UV peaks at 11');
 		expect(b.spoken).not.toContain('°');
 		expect(b.hours[0].time).toBe('2026-11-24T06:00');
 		expect(b.hours.at(-1)!.time).toBe('2026-11-24T21:00');
@@ -134,9 +134,9 @@ describe('seven-day forecast cards', () => {
 		const week = buildWeek(weekForecast, settings, morning);
 		for (const day of week) {
 			expect(day.hours.every((hour) => hour.time.startsWith(day.date))).toBe(true);
-			expect(day.spoken).toContain(`a low of ${day.min} and a high of ${day.max}`);
+			expect(day.spoken).toContain(day.dayLabel === 'Today' ? 'today.' : day.dayLabel === 'Tomorrow' ? 'tomorrow.' : day.dayLabel);
 		}
-		expect(week[2].spoken).toMatch(/^Here is the forecast for Thursday/);
+		expect(week[2].spoken).toMatch(/^Sydney on Thursday/);
 	});
 });
 
@@ -150,22 +150,22 @@ describe('forecast planner', () => {
 
 	it('highlights storms and a late temperature drop even on a mostly clear day', () => {
 		const data = forecast(h => ({ feels: h < 16 ? 28 : 14, code: h === 16 ? 95 : 0 }));
-		const plan = dayPlan(buildBriefing(data, settings, morning));
+		const plan = buildBriefing(data, settings, morning).plan;
 		expect(plan.headline).toContain('Storms possible around 4pm');
 		expect(plan.change).toContain('14° heading home');
 		expect(plan.pack).toEqual(['Jacket', 'Umbrella']);
 	});
 
-	it('uses the preceding hour for showers and the chosen tennis session', () => {
+	it('uses the preceding hour for showers in the headline and speech', () => {
 		const data = forecast(h => h === 18 ? { rain: 80, rainMm: 1, code: 61 } : {});
 		const day = buildBriefing(data, settings, morning);
-		expect(dayPlan(day).headline).toBe('Rain likely 5pm–6pm');
-		expect(tennisForecast(day, 17)).toMatchObject({ wet: true, rain: 80 });
-		expect(tennisForecast(day, 12)).toMatchObject({ wet: false, rain: 0 });
+		expect(day.plan.headline).toBe('Rain likely 5pm–6pm');
+		expect(day.spoken).toContain('Rain likely 5 pm to 6 pm.');
+		expect(day.spoken).toContain('Pack an umbrella.');
 	});
 
 	it('keeps a mild dry day brief and avoids packing advice for overnight rain', () => {
 		const data = forecast(h => h === 2 ? { rain: 95, rainMm: 4 } : {});
-		expect(dayPlan(buildBriefing(data, settings, morning))).toMatchObject({ headline: 'Clear', pack: [] });
+		expect(buildBriefing(data, settings, morning).plan).toMatchObject({ headline: 'Clear', pack: [] });
 	});
 });

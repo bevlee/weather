@@ -7,7 +7,8 @@ import type { RequestHandler } from './$types';
 /**
  * GET /api/briefing                 -> JSON briefing using your saved settings (cookie)
  * GET /api/briefing?format=text     -> plain spoken text, e.g. for an iOS Shortcut "Speak Text"
- * Query params lat, lon, place, leave, home override the saved settings.
+ * GET /api/briefing?format=widget   -> compact forecast for Scriptable
+ * Query params lat, lon, place, leave, lunch, home override the saved settings.
  */
 export const GET: RequestHandler = async ({ url, cookies, fetch }) => {
 	const q = Object.fromEntries(url.searchParams);
@@ -21,5 +22,9 @@ export const GET: RequestHandler = async ({ url, cookies, fetch }) => {
 	}
 	const headers = { 'cache-control': 'no-store' };
 	if (url.searchParams.get('format') === 'text') return text(briefing.spoken, { headers });
+	if (q.format === 'widget') {
+		const { date, dayLabel, place, plan, leave, lunch, home, uv } = briefing;
+		return json({ date, dayLabel, place, plan, leave, lunch, home, uv }, { headers });
+	}
 	return json(briefing, { headers });
 };

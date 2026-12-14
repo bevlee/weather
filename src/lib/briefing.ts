@@ -1,3 +1,4 @@
+import { dayPlan, spokenPlan } from './planner.ts';
 import { rainAdvice } from './rain.ts';
 // Pure briefing logic: turns an hourly forecast into "what should I wear / do I need sunscreen".
 // No I/O here so it can be unit-tested and reused by a future push/TTS cron job.
@@ -73,6 +74,7 @@ export interface Briefing {
 	rainChance: number;
 	rainSummary: string;
 	outfit: string[];
+	plan: ReturnType<typeof dayPlan>;
 	spoken: string;
 	notification: { title: string; body: string };
 	hours: HourPoint[];
@@ -270,22 +272,16 @@ export function buildBriefing(forecast: Forecast, settings: Settings, now = new 
 	if (windiest >= 35) outfit.push(`It'll be windy, up to ${windiest} km/h.`);
 	if (uv.from) outfit.push(`Bring sunglasses and a hat. UV peaks at ${uv.peak}.`);
 
-	const spoken = [
-		`${dayLabel === 'Today' ? 'Good morning.' : dayLabel === 'Tomorrow' ? "Here's tomorrow's forecast." : `Here is the forecast for ${dayLabel}.`} In ${settings.place}, a low of ${min} and a high of ${max} degrees.`,
-		uv.from
-			? `UV will reach ${UV_THRESHOLD} at about ${uv.from}. UV will fall below ${UV_THRESHOLD} at about ${uv.until}.`
-			: `UV will stay below ${UV_THRESHOLD} all day.`,
-		rainSummary
-	]
-		.filter(Boolean)
-		.join(' ');
+	const moments = { hours, leave, lunch, home, uv, min, max };
+	const plan = dayPlan(moments, rain);
+	const spoken = spokenPlan({ ...moments, plan, dayLabel, place: settings.place });
 
 	const notification = {
 		title: `${dayLabel}: ${min}–${max}°, ${conditions}`,
 		body: `${settings.place}. UV ${uv.from ? `reaches ${UV_THRESHOLD} at about ${uv.from}.` : `stays below ${UV_THRESHOLD}.`} ${rain.recommendation}`
 	};
 
-	return { date, dayLabel, place: settings.place, conditions, min, max, leave, lunch, home, uv, rainChance, rainSummary, outfit, spoken, notification, hours };
+	return { date, dayLabel, place: settings.place, conditions, min, max, leave, lunch, home, uv, rainChance, rainSummary, outfit, plan, spoken, notification, hours };
 }
 
 /** Calendar-day cards always start with today, including after the commute home. */
