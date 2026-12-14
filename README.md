@@ -16,11 +16,13 @@ The forecast comes from [Open-Meteo](https://open-meteo.com/). The app remembers
 
 ## Finding a city
 
-Tap **Change city** to see eight popular choices for Australia, China, Japan, Indonesia or World. Tap the star beside a city to add or remove it from **Favourites** without changing the forecast. Favourites are saved in this browser on this device and appear first the next time you open the picker.
+Tap the city name to open the picker. It opens to **All cities** until you save a favourite, then opens to **Favourites**. Removing the last favourite returns you to **All cities**. Tap the star beside a city to save or remove it without changing the forecast.
 
-For other places, choose **All cities**, then a country and state or territory (Australia), province or region (China), prefecture (Japan) or province (Indonesia). Choose **World** for other countries. Longer lists have alphabetical ranges. Tap a city name to change the forecast.
+Search for a city or country from either tab. Selecting a country opens its directory. Selecting a city changes the forecast. You can also star a city directly from the results. Search runs locally and matches names, alternate spellings in the directory and names typed without accents.
 
-The star beside **Change city** saves or removes the current city. Favourites appear most recently saved first and sync between tabs in this browser. The app stores city IDs and caches their labels locally.
+To browse, choose **All cities**, then select a country directly from the alphabetical list. For Australia, China, Japan and Indonesia, select a region next. Longer lists have alphabetical ranges. Tap a city name to change the forecast.
+
+The star beside the city dropdown saves or removes the current city. Favourites appear most recently saved first and sync between tabs in this browser. The app stores city IDs and caches their labels locally.
 
 **Use my location** requests a single position in an HTTPS browser after a tap. It requires permission. The browser compares that position with the bundled city list. It favours a featured centre within 8 km to avoid substituting an inner-city district. Otherwise it uses the closest listed place within 30 km. If the reported accuracy is worse than 25 km or no city is close enough, the previous forecast stays in place. These are approximate matching rules, not municipal boundaries. The app never watches for movement. Tap the button again after travelling.
 
@@ -28,7 +30,7 @@ The app sends the chosen city ID to the server. It does not submit the device po
 
 ### Updating the city list
 
-The original Australian shortcuts retain their IDs and coordinates. Additional places are adapted from the [GeoNames gazetteer](https://download.geonames.org/export/dump/readme.txt), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We filter the source, round coordinates, select aliases and add labels for disambiguation. The directory includes capitals, regional capitals and cities of 100,000 or more, with additional places from the 15,000 dataset in New Zealand. Australia, mainland China, Japan and Indonesia also include populated places and administrative seats from GeoNames cities500. This includes towns and does not guarantee every locality. Where names repeat within a division, coordinates distinguish additional entries. Popular cities and favourites work independently of the full directory. Opening All cities starts a worker to group and sort the directory. The service worker may cache the asset earlier for offline use.
+The original Australian shortcuts retain their IDs and coordinates. Additional places are adapted from the [GeoNames gazetteer](https://download.geonames.org/export/dump/readme.txt), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We filter the source, round coordinates, select aliases and add labels for disambiguation. The directory includes capitals, regional capitals and cities of 100,000 or more, with additional places from the 15,000 dataset in New Zealand. Australia, mainland China, Japan and Indonesia also include populated places and administrative seats from GeoNames cities500. This includes towns and does not guarantee every locality. Where names repeat within a division, coordinates distinguish additional entries. Saved favourites with cached labels work independently of the full directory. Opening All cities starts a worker to group and sort the directory. The service worker may cache the asset earlier for offline use.
 
 To refresh, download [cities500.zip](https://download.geonames.org/export/dump/cities500.zip), [cities15000.zip](https://download.geonames.org/export/dump/cities15000.zip) and [admin1CodesASCII.txt](https://download.geonames.org/export/dump/admin1CodesASCII.txt) to one directory and extract both ZIPs there. Run `node scripts/generate-cities.mjs /path/to/directory` followed by `pnpm test`. Include both generated files under `src/lib/data`. No lookup API or database import is required.
 

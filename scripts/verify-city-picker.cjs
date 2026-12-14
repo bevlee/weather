@@ -44,27 +44,61 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal((await locate.innerText()).trim(), 'Use my location');
 		assert.doesNotMatch(await field.innerText(), /Change city/);
 		await field.tap();
+		assert.deepEqual(await page.locator('.views button').allTextContents(), ['Favourites', 'All cities']);
+		assert.equal(await button('All cities').getAttribute('aria-pressed'), 'true');
 		assert.equal(await country.inputValue(), 'China');
-		for (const [nation, city] of [
-			['Australia', 'Sydney, NSW'], ['Japan', 'Kyoto, Japan'], ['Indonesia', 'Denpasar, Indonesia'],
-			['World', 'London, United Kingdom'], ['China', 'Beijing, China']
-		]) {
-			await country.selectOption(nation);
+		const nations = await country.locator('option').allTextContents();
+		assert.ok(!nations.includes('World') && nations.includes('Brazil') && nations.includes('United Kingdom'));
+		assert.deepEqual(nations, [...nations].sort((a, b) => a.localeCompare(b, 'en')));
+		const range = page.getByRole('combobox', { name: 'City range' });
+		async function findChoice(city) {
+			for (let i = 0; i < await range.locator('option').count(); i++) {
+				if (await button(city).count()) break;
+				await range.selectOption({ index: i });
+			}
 			await button(city).waitFor();
-			assert.equal(await page.locator('.choice').count(), 8);
 		}
+		const search = page.getByRole('searchbox', { name: 'Search cities or countries' });
+		await search.fill('xyzzyxyzzy');
+		await page.getByText('No matching cities or countries.').waitFor();
+		await search.fill('Singapore');
+		await button('Singapore').waitFor();
+		await button('Singapore Country ›').waitFor();
+		await search.press('Enter');
+		assert.equal(submissions.length, 0);
+		await search.fill('sao paulo');
+		await button('São Paulo, Brazil').waitFor();
+		await search.fill('Brazil');
+		await button('Brazil Country ›').tap();
+		assert.equal(await country.inputValue(), 'Brazil');
+		assert.equal(await search.inputValue(), '');
+		assert.equal(await page.locator('.panel select').count(), 2);
+		await findChoice('São Paulo, Brazil');
+		await country.selectOption('China');
+		const province = page.getByRole('combobox', { name: 'Province or region' });
+		await province.selectOption({ label: 'Shanghai' });
+		await findChoice('Shanghai, China');
 		await button('Favourite Shanghai, China').tap();
 		assert.equal(await button('Favourite Shanghai, China').getAttribute('aria-pressed'), 'true');
 		assert.equal(submissions.length, 0);
-		assert.equal(workers, 0);
+		assert.equal(workers, 1);
 		assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('wr-favourite-cities'))), ['1796236']);
 		await page.evaluate(() => localStorage.removeItem('wr-favourite-labels'));
-		await photo('popular');
+		await field.tap();
+		await field.tap();
+		assert.equal(await button('Favourites').getAttribute('aria-pressed'), 'true');
+		await search.fill('Peking');
+		await button('Beijing, China').waitFor();
+		await search.press('Escape');
+		assert.equal(await button('Favourites').getAttribute('aria-pressed'), 'true');
+		await search.fill('北京');
+		await button('Beijing, China').waitFor();
+		await photo('search');
 		await button('Beijing, China').tap();
 		await expectCity('Beijing, China');
 		await photo('beijing');
 		assert.equal(submissions.length, 1);
-		console.log('PASS quick picks, China device time zone and tap selection');
+		console.log('PASS country list, picker defaults, China device time zone and tap selection');
 		await page.locator('.day').nth(1).tap();
 		await page.waitForFunction(() => document.querySelector('header')?.textContent.includes('Tomorrow'));
 		await locate.tap();
@@ -89,12 +123,14 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		assert.equal(await button('Favourites').getAttribute('aria-pressed'), 'true');
 		assert.equal(await page.locator('.choice').count(), 1);
 		assert.equal(await button('Remove current city from favourites').getAttribute('aria-pressed'), 'true');
+		assert.equal(workers, 1);
 		await button('Remove current city from favourites').tap();
-		await page.getByText(/Tap the star/).waitFor();
+		assert.equal(await button('All cities').getAttribute('aria-pressed'), 'true');
+		await country.waitFor();
 		assert.equal(submissions.length, 2);
-		assert.equal(workers, 0);
+		assert.equal(workers, 2);
 		await field.tap();
-		console.log('PASS saved favourites, removal and no directory worker on quick picks');
+		console.log('PASS saved favourites load without a new worker and last removal opens All cities');
 		await context.setGeolocation({ latitude: 0, longitude: 0, accuracy: 500 });
 		await locate.tap();
 		await page.getByText(/No reliable/).waitFor();
@@ -111,6 +147,8 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await page.getByText(/Finding your city/).waitFor();
 		await field.tap();
 		await country.selectOption('Australia');
+		await page.getByRole('combobox', { name: 'State or territory' }).selectOption({ label: 'New South Wales' });
+		await findChoice('Sydney, NSW');
 		await button('Sydney, NSW').tap();
 		await expectCity('Sydney, NSW');
 		await page.evaluate(() => window.finishLookup());
@@ -120,6 +158,8 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 		await page.route('**/?/location', route => route.abort());
 		await field.tap();
 		await country.selectOption('Japan');
+		await page.getByRole('combobox', { name: 'Prefecture' }).selectOption({ label: 'Tokyo' });
+		await findChoice('Tokyo, Japan');
 		await button('Tokyo, Japan').tap();
 		await page.getByText(/Could not change city/).waitFor();
 		await expectCity('Sydney, NSW');
@@ -130,7 +170,6 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 			['Australia', 'State or territory', 'New South Wales'],
 			['China', 'Province or region', 'Guangdong'],
 			['Japan', 'Prefecture', 'Hokkaido'],
-			['World', 'Other countries', 'Brazil'],
 			['Indonesia', 'Province', 'Bali']
 		]) {
 			await country.selectOption(nation);
@@ -141,19 +180,15 @@ if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Erro
 			await page.locator('.choice').first().waitFor();
 			assert.ok(await page.locator('.choice').count() <= 30);
 		}
-		const range = page.getByRole('combobox', { name: 'City range' });
-		for (let i = 0; i < await range.locator('option').count(); i++) {
-			await range.selectOption({ index: i });
-			if (await button('Ubud, Bali, Indonesia').count()) break;
-		}
+		await findChoice('Ubud, Bali, Indonesia');
 		await button('Favourite Ubud, Bali, Indonesia').tap();
 		assert.equal(submissions.length, 4);
-		assert.equal(workers, 1);
+		assert.equal(workers, 2);
 		await page.reload({ waitUntil: 'networkidle' });
 		await field.tap();
 		await button('Ubud, Bali, Indonesia').tap();
 		await expectCity('Ubud, Bali, Indonesia');
-		assert.equal(workers, 1);
+		assert.equal(workers, 2);
 		assert.equal(submissions.length, 5);
 		assert.match(submissions[4], /1622846/);
 		await page.setViewportSize({ width: 320, height: 680 });

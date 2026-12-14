@@ -12,7 +12,7 @@ export interface City {
 	lon: number;
 }
 
-// Preserve existing IDs, coordinates and suggestion order.
+// Preserve existing IDs and coordinates.
 const australianCities: City[] = [
 	{ id: 'sydney', name: 'Sydney', state: 'NSW', lat: -33.8688, lon: 151.2093 },
 	{ id: 'melbourne', name: 'Melbourne', state: 'VIC', lat: -37.8136, lon: 144.9631 },
@@ -71,40 +71,31 @@ function parseCities(text: string): City[] {
 }
 
 export const cities = [...australianCities, ...parseCities(featured)];
-export const browseCountries = {
+export const divisionLabels: Partial<Record<string, string>> = {
 	Australia: 'State or territory',
 	China: 'Province or region',
 	Japan: 'Prefecture',
 	Indonesia: 'Province'
 };
-export type BrowseCountry = keyof typeof browseCountries;
 
 export const stateNames: Record<string, string> = {
 	ACT: 'Australian Capital Territory', NSW: 'New South Wales', NT: 'Northern Territory',
 	QLD: 'Queensland', SA: 'South Australia', TAS: 'Tasmania', VIC: 'Victoria', WA: 'Western Australia'
 };
 
-export function citiesByDivision(directory: City[], country: BrowseCountry) {
-	const groups = new Map<string, City[]>();
+export function citiesByCountry(directory: City[]) {
+	const countries = new Map<string, Map<string, City[]>>();
 	for (const city of directory) {
-		if (city.country !== country) continue;
+		let regions = countries.get(city.country);
+		if (!regions) countries.set(city.country, regions = new Map());
+		// Countries without a region selector use a single list under the empty key.
 		const division = city.division || city.region;
-		const key = country === 'Australia' ? stateNames[division] : division;
-		const group = groups.get(key);
+		const key = city.country === 'Australia' ? stateNames[division] : divisionLabels[city.country] ? division : '';
+		const group = regions.get(key);
 		if (group) group.push(city);
-		else groups.set(key, [city]);
+		else regions.set(key, [city]);
 	}
-	return groups;
-}
-
-export const suggestionGroups = ['Australia', 'China', 'Japan', 'Indonesia', 'World'] as const;
-export type SuggestionGroup = typeof suggestionGroups[number];
-
-export function suggestions(group: SuggestionGroup) {
-	return cities.filter(city => group === 'World'
-		? !Object.hasOwn(browseCountries, city.country)
-		: city.country === group
-	).slice(0, 8);
+	return countries;
 }
 
 export function parseDirectory(text: string): City[] {

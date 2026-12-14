@@ -1,33 +1,32 @@
-import { browseCountries, citiesByDivision, cityLabel, parseDirectory, type BrowseCountry, type City, type SuggestionGroup } from './cities';
+import { citiesByCountry, cityLabel, parseDirectory } from './cities';
 
-export type BrowseIndex = Map<SuggestionGroup, Map<string, string>>;
+import { createCitySearch } from './city-search';
 
-self.onmessage = ({ data }: MessageEvent<string>) => {
+export type BrowseIndex = Map<string, Map<string, string>>;
+
+let search: ReturnType<typeof createCitySearch>;
+
+self.onmessage = ({ data }: MessageEvent<{ text: string } | { query: string }>) => {
 	try {
-		const cities = parseDirectory(data);
-		const groups: BrowseIndex = new Map();
+		if ('query' in data) {
+			self.postMessage(search(data.query));
+			return;
+		}
+		const directory = parseDirectory(data.text);
+		search = createCitySearch(directory);
+		const countries = citiesByCountry(directory);
+		const index: BrowseIndex = new Map();
 		const collator = new Intl.Collator('en');
-		function add(group: SuggestionGroup, regions: Map<string, City[]>) {
+		for (const [country, regions] of countries) {
 			const divisions = new Map<string, string>();
 			for (const [name, places] of regions) {
 				places.sort((a, b) => collator.compare(a.name, b.name));
 				// Decode only the selected region on the UI thread.
 				divisions.set(name, JSON.stringify(places.map(city => ({ id: city.id, label: cityLabel(city) }))));
 			}
-			groups.set(group, divisions);
+			index.set(country, divisions);
 		}
-		for (const country of Object.keys(browseCountries) as BrowseCountry[]) {
-			add(country, citiesByDivision(cities, country));
-		}
-		const world = new Map<string, City[]>();
-		for (const city of cities) {
-			if (Object.hasOwn(browseCountries, city.country)) continue;
-			const entries = world.get(city.country);
-			if (entries) entries.push(city);
-			else world.set(city.country, [city]);
-		}
-		add('World', world);
-		self.postMessage(groups);
+		self.postMessage(index);
 	} catch {
 		self.postMessage(null);
 	}

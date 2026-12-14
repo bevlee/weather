@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { citiesByDivision, cities, cityLabel, findCity, suggestions, loadCities, suggestionGroups } from './cities';
+import { citiesByCountry, cities, cityLabel, findCity, loadCities, divisionLabels } from './cities';
+import { createCitySearch } from './city-search';
 import { nearbyCity } from './nearby';
 
 const directory = await loadCities();
-
+const countries = citiesByCountry(directory);
 
 describe('City picker', () => {
 	it.each([
@@ -12,7 +13,7 @@ describe('City picker', () => {
 		['Japan', 47, 'Hokkaido', 'Hakodate'],
 		['Indonesia', 38, 'Bali', 'Ubud']
 	] as const)('groups every %s location by division', async (country, count, division, name) => {
-		const groups = citiesByDivision(directory, country);
+		const groups = countries.get(country)!;
 		expect(groups.size).toBe(count);
 		expect([...groups.keys()].every(Boolean)).toBe(true);
 		expect([...groups.values()].flat()).toHaveLength(directory.filter(city => city.country === country).length);
@@ -24,11 +25,14 @@ describe('City picker', () => {
 		expect(await findCity(choice?.id)).toBe(choice);
 	});
 
-	it.each(suggestionGroups)('provides eight built-in %s picks without the full directory', group => {
-		const picks = suggestions(group);
-		expect(new Set(picks.map(city => city.id)).size).toBe(8);
-		expect(picks.every(city => cities.includes(city))).toBe(true);
-		if (group !== 'World') expect(picks.every(city => city.country === group)).toBe(true);
+	it('lists every country directly and keeps every city reachable', () => {
+		expect(countries.has('World')).toBe(false);
+		expect(new Set(countries.keys())).toEqual(new Set(directory.map(city => city.country)));
+		for (const [country, regions] of countries) {
+			if (!divisionLabels[country]) expect([...regions.keys()]).toEqual(['']);
+			expect([...regions.values()].flat().every(city => city.country === country)).toBe(true);
+		}
+		expect([...countries.values()].flatMap(regions => [...regions.values()].flat())).toHaveLength(directory.length);
 	});
 
 	it('gives each result a unique server-resolvable ID and a label that fits stored preferences', async () => {
@@ -44,6 +48,31 @@ describe('City picker', () => {
 		for (const invalid of [null, 'invalid', '0', '100000000000', '31.234,121.456', { id: 'sydney' }]) {
 			expect(await findCity(invalid)).toBeUndefined();
 		}
+	});
+});
+
+describe('City and country search', () => {
+	const search = createCitySearch(directory);
+
+	it.each([
+		['sao paulo', 'São Paulo, Brazil'],
+		['  SYDNEY, nsw ', 'Sydney, NSW'],
+		['京都', 'Kyoto, Japan'],
+		['Peking', 'Beijing, China']
+	])('finds %s by name, label or alias', (query, label) => {
+		expect(search(query).cities[0].label).toBe(label);
+	});
+
+	it('keeps the country and city with the same name separately selectable', () => {
+		const results = search('Singapore');
+		expect(results.countries[0]).toBe('Singapore');
+		expect(results.cities[0].label).toBe('Singapore');
+	});
+
+	it('limits broad matches and handles empty results', () => {
+		expect(search('a').cities).toHaveLength(30);
+		expect(search('united').countries).toContain('United Kingdom');
+		expect(search('xyzzyxyzzy')).toMatchObject({ countries: [], cities: [] });
 	});
 });
 

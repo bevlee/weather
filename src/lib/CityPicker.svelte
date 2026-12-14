@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { browseCountries, cities, cityLabel, loadCities, suggestions, suggestionGroups, type SuggestionGroup } from './cities';
+	import { cities, cityLabel, divisionLabels, loadCities } from './cities';
 	import RegionCities, { type Choice } from './RegionCities.svelte';
 	import type { BrowseIndex } from './city-worker';
+	import type { SearchResults } from './city-search';
 	import { nearbyCity } from './nearby';
 
 	import Button from './ui/Button.svelte';
@@ -14,8 +15,9 @@
 	let storageError = $state(false);
 	let trigger = $state<HTMLButtonElement | null>(null);
 	let open = $state(false);
-	let view = $state<'Popular' | 'Favourites' | 'All cities'>('Popular');
-	let group = $state<SuggestionGroup>('Australia');
+	const views = ['Favourites', 'All cities'] as const;
+	let view = $state<typeof views[number]>('All cities');
+	let country = $state('Australia');
 	let division = $state('');
 	let selected = $state<Choice>();
 	let locating = $state(false);
@@ -24,8 +26,29 @@
 	let worker: Worker | undefined;
 	let directory = $state.raw<BrowseIndex>();
 	let failed = $state(false);
-	const groups = $derived(directory?.get(group));
-	const popular = $derived(suggestions(group).map(city => ({ id: city.id, label: cityLabel(city) })));
+	let query = $state('');
+	let results = $state.raw<SearchResults>();
+	const term = $derived(query.trim());
+
+	$effect(() => {
+		if (!open || !term) return;
+		if (!directory) {
+			if (!failed) void loadDirectory();
+			return;
+		}
+		const timer = setTimeout(() => worker?.postMessage({ query: term }), 100);
+		return () => clearTimeout(timer);
+	});
+
+	function browseCountry(name: string) {
+		country = name;
+		division = '';
+		query = '';
+		showView('All cities');
+	}
+
+	const countries = $derived(directory ? [...directory.keys()].sort((a, b) => a.localeCompare(b, 'en')) : []);
+	const groups = $derived(directory?.get(country));
 	const regional: Choice[] = $derived(JSON.parse(groups?.get(division) ?? '[]'));
 
 	const labelsKey = 'wr-favourite-labels';
@@ -57,6 +80,7 @@
 			storageError = true;
 		} finally {
 			restoring = false;
+			if (open && !favourites.length) showView('All cities');
 		}
 	}
 
@@ -82,6 +106,7 @@
 		favourites = favourites.some(item => item.id === city.id)
 			? favourites.filter(item => item.id !== city.id)
 			: [city, ...favourites];
+		if (open && !favourites.length) showView('All cities');
 		try {
 			cacheLabels();
 			localStorage.setItem(storageKey, JSON.stringify(favourites.map(item => item.id)));
@@ -117,33 +142,44 @@
 		if (!open) return;
 		if (event instanceof KeyboardEvent) {
 			if (event.key !== 'Escape') return;
+			if (query) {
+				event.preventDefault();
+				query = '';
+				return;
+			}
 			trigger?.focus();
-		} else if (event.target instanceof Node && trigger?.form?.contains(event.target)) return;
+		} else if (trigger?.form && event.composedPath().includes(trigger.form)) return;
 		open = false;
+	}
+
+	function showView(next: typeof views[number]) {
+		view = next;
+		if (view === 'All cities') void loadDirectory();
 	}
 
 	function togglePicker() {
 		showHint = false;
 		open = !open;
 		if (!open) return;
+		query = '';
 		attempt++;
 		locating = false;
 		locationError = '';
-		view = favourites.length ? 'Favourites' : 'Popular';
+		showView(favourites.length || restoring ? 'Favourites' : 'All cities');
 		division = '';
 		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		const defaultGroup = zone === 'Asia/Shanghai' ? 'China' : zone === 'Asia/Tokyo' ? 'Japan'
+		const defaultCountry = zone === 'Asia/Shanghai' ? 'China' : zone === 'Asia/Tokyo' ? 'Japan'
 			: ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'].includes(zone) ? 'Indonesia' : 'Australia';
-		group = suggestionGroups.find(name => place.endsWith(', ' + name))
-			?? (place === 'Sydney' || place === 'your location' ? defaultGroup
-				: /, (NSW|QLD|ACT|VIC|NT|TAS|WA|SA)$/.test(place) ? 'Australia' : 'World');
+		country = place === 'Sydney' || place === 'your location' ? defaultCountry
+			: /, (NSW|QLD|ACT|VIC|NT|TAS|WA|SA)$/.test(place) ? 'Australia' : place.split(', ').at(-1)!;
+		if (directory && !directory.has(country)) country = defaultCountry;
 	}
 
-	function finish(index: BrowseIndex | null) {
+	function directoryFailed() {
 		worker?.terminate();
 		worker = undefined;
-		failed = !index;
-		if (index) directory = index;
+		directory = undefined;
+		failed = true;
 	}
 
 	async function loadDirectory() {
@@ -151,11 +187,19 @@
 		failed = false;
 		try {
 			worker = new Worker(new URL('./city-worker.ts', import.meta.url), { type: 'module' });
-			worker.onerror = () => finish(null);
-			worker.onmessage = ({ data }: MessageEvent<BrowseIndex | null>) => finish(data);
-			worker.postMessage((await import('./data/world.tsv?raw')).default);
+			worker.onerror = directoryFailed;
+			worker.onmessage = ({ data }: MessageEvent<BrowseIndex | SearchResults | null>) => {
+				if (!data) return directoryFailed();
+				if (data instanceof Map) {
+					directory = data;
+					if (!data.has(country)) country = 'Australia';
+				} else if (data.query === term) {
+					results = data;
+				}
+			};
+			worker.postMessage({ text: (await import('./data/world.tsv?raw')).default });
 		} catch {
-			finish(null);
+			directoryFailed();
 		}
 	}
 
@@ -239,45 +283,79 @@
 	{#if locating}<p role="status">Finding your city…</p>{/if}
 	{#if open}
 		<Card class="panel">
-			<div class="views" role="group" aria-label="City lists">
-				{#each ['Popular', 'Favourites', 'All cities'] as option}
-					<button type="button" aria-pressed={view === option} onclick={() => {
-						view = option as typeof view;
-						if (view === 'All cities') void loadDirectory();
-					}}>{option}</button>
-				{/each}
+			<div class="search">
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+					<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+				</svg>
+				<input type="search" aria-label="Search cities or countries" placeholder="Search cities or countries"
+					autocomplete="off" spellcheck="false" bind:value={query} onkeydown={event => {
+						if (event.key !== 'Enter' || event.isComposing) return;
+						event.preventDefault();
+						if (!term || results?.query !== term) return;
+						const { countries, cities } = results;
+						if (countries.length === 1 && !cities.length) browseCountry(countries[0]);
+						else if (cities.length === 1 && !countries.length) void choose(cities[0]);
+					}} />
 			</div>
-			{#if view !== 'Favourites'}
-				<label>Country
-					<select bind:value={group} onchange={() => division = ''}>
-						{#each suggestionGroups as name}
-							<option value={name}>{name}</option>
-						{/each}
-					</select>
-				</label>
-			{/if}
-			{#if view === 'All cities'}
-				{#if groups}
-					<label>{group === 'World' ? 'Other countries' : browseCountries[group]}
-						<select bind:value={division}>
-							<option value="" disabled>{group === 'World' ? 'Choose a country' : 'Choose a region'}</option>
-							{#each [...groups.keys()].sort() as name}
-								<option value={name}>{name}</option>
-							{/each}
-						</select>
-					</label>
-				{:else if failed}
+			{#if term}
+				{#if failed}
 					<p role="alert">Couldn’t load cities. <button type="button" onclick={loadDirectory}>Retry</button></p>
+				{:else if results?.query !== term}
+					<p role="status">Searching…</p>
 				{:else}
-					<p role="status">Loading cities…</p>
+					{#if results.countries.length}
+						<div class="countries">
+							{#each results.countries as name}
+								<button type="button" onclick={() => browseCountry(name)}>{name} <small>Country ›</small></button>
+							{/each}
+						</div>
+					{/if}
+					{#if results.cities.length}
+						{#key term}
+							<RegionCities cities={results.cities} {favourites} {choose} {toggle} />
+						{/key}
+					{:else if !results.countries.length}
+						<p role="status">No matching cities or countries.</p>
+					{/if}
 				{/if}
-			{:else if view === 'Favourites' && !favourites.length}
-				<p>Tap the star beside a city to save it here.</p>
+			{:else}
+				<div class="views" role="group" aria-label="City lists">
+					{#each views as option}
+						<button type="button" aria-pressed={view === option} onclick={() => showView(option)}>{option}</button>
+					{/each}
+				</div>
+				{#if view === 'All cities'}
+					{#if groups}
+						<label>Country
+							<select bind:value={country} onchange={() => division = ''}>
+								{#each countries as name}
+									<option value={name}>{name}</option>
+								{/each}
+							</select>
+						</label>
+						{#if divisionLabels[country]}
+							<label>{divisionLabels[country]}
+								<select bind:value={division}>
+									<option value="" disabled>Choose a region</option>
+									{#each [...groups.keys()].sort() as name}
+										<option value={name}>{name}</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
+					{:else if failed}
+						<p role="alert">Couldn’t load cities. <button type="button" onclick={loadDirectory}>Retry</button></p>
+					{:else}
+						<p role="status">Loading cities…</p>
+					{/if}
+				{:else if !favourites.length && !restoring}
+					<p>Tap the star beside a city to save it here.</p>
+				{/if}
+				{#key [view, country, division].join('|')}
+					<RegionCities cities={view === 'Favourites' ? favourites : regional}
+						{favourites} {choose} {toggle} />
+				{/key}
 			{/if}
-			{#key [view, group, division].join('|')}
-				<RegionCities cities={view === 'Favourites' ? favourites : view === 'Popular' ? popular : regional}
-					{favourites} {choose} {toggle} />
-			{/key}
 			{#if restoring}<p role="status">Restoring favourites…</p>{/if}
 		</Card>
 	{/if}
@@ -313,12 +391,23 @@
 	p { margin: 0; padding: 8px; }
 	.picker :global(.panel) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 10px; }
 	.picker :global(label) { display: grid; gap: 5px; min-width: 0; }
-	.picker :global(select) {
+	.search { display: flex; position: relative; align-items: center; }
+	.search svg { position: absolute; left: 12px; color: var(--text-secondary); pointer-events: none; }
+	.search input[type="search"] { padding-left: 38px; }
+	.countries { display: grid; }
+	.countries button {
+		display: flex; align-items: center; justify-content: space-between; gap: 8px;
+		min-height: 44px; padding: 8px; text-align: left; cursor: pointer; font: inherit; color: inherit;
+		background: transparent; border: none; border-bottom: 1px solid var(--grid);
+	}
+	.countries button:hover { background: var(--mint); }
+	.countries small { white-space: nowrap; }
+	.search input, .picker :global(select) {
 		min-width: 0; width: 100%; min-height: 44px; box-sizing: border-box; font: inherit; font-size: 16px;
 		padding: 8px; border-radius: 9px; border: 1px solid var(--grid);
 		background: var(--surface-1); color: var(--text-primary);
 	}
-	.views { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-1); border-radius: 10px; padding: 4px; }
+	.views { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--surface-1); border-radius: 10px; padding: 4px; }
 	.views button {
 		min-height: 44px; font: inherit; font-size: 13px; font-weight: 600; padding: 2px;
 		cursor: pointer; border: none; border-radius: 7px; background: transparent; color: var(--text-secondary);
