@@ -1,4 +1,4 @@
-import { formatClock, type Briefing, type HourPoint } from './briefing.ts';
+import { formatClock, outfitFor, type Briefing, type HourPoint } from './briefing.ts';
 import type { rainAdvice } from './rain';
 
 export function weatherKind(code: number) {
@@ -28,6 +28,10 @@ export function dayPlan(day: DayInputs, rain: ReturnType<typeof rainAdvice>) {
 	const pack: string[] = [];
 	if (coldest < 8) pack.push('Coat');
 	else if (coldest < 18 || (home.feels <= 20 && lunch.feels - home.feels >= 8)) pack.push('Jacket');
+	const clothing = pack.includes('Coat') ? 'Take a warm coat.'
+		: pack.includes('Jacket') ? (home.feels < leave.feels && home.feels < lunch.feels
+			? 'Take a jacket for the trip home.' : 'Bring a jacket.')
+		: `Wear ${outfitFor(coldest)}.`;
 	if (rain.possible) pack.push('Umbrella');
 	if (day.uv.from) pack.push('Sunscreen');
 
@@ -50,7 +54,7 @@ export function dayPlan(day: DayInputs, rain: ReturnType<typeof rainAdvice>) {
 		: Math.abs(lunch.feels - leave.feels) >= 5
 			? `Feels like ${leave.feels}° when you leave, ${lunch.feels}° at lunch.`
 			: `Low ${day.min}° · High ${day.max}°`;
-	return { kind, headline, change, pack, umbrella: rain.recommendation } as const;
+	return { kind, headline, change, pack, clothing, umbrella: rain.recommendation } as const;
 }
 
 const packingNames: Record<string, string> = {

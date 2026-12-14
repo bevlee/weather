@@ -48,7 +48,6 @@
 	let iphoneSetup = $state<ReturnType<typeof IphoneSetup>>();
 	const b = $derived(data.week[activeDay] ?? data.briefing);
 	const plan = $derived(b?.plan);
-	const otherItems = $derived(plan?.pack.filter(item => item !== 'Umbrella') ?? []);
 	let utterance: SpeechSynthesisUtterance | undefined;
 	let speechTimeout: ReturnType<typeof setTimeout> | undefined;
 	const dateFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -349,33 +348,34 @@
 			{#if activeDay !== 0}
 				<button class="today" type="button" onclick={() => selectDay(0)}>Back to today</button>
 			{/if}
-			{#if otherItems.length || speechAvailable}
-				<div class="extras">
-					{#if otherItems.length}
-						<div class="pack"><b>Pack</b>
-							{#each otherItems as item}
-								<span>
-									<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										{#if item === 'Sunscreen'}
-											<path d="M5 2h14l-2 16H7ZM8 18v4h8v-4"/><circle cx="12" cy="9" r="3"/>
-										{:else}
-											<path d="M8 3l-5 4-2 13h4l2-9v10h10V11l2 9h4L21 7l-5-4-4 4ZM8 3h8M12 7v14"/>
-										{/if}
-									</svg>{item}
-								</span>
-							{/each}
-						</div>
-					{/if}
-					{#if speechAvailable}
-						<div class="audio">
-							<button type="button" class:pulse={fromNotification && !speaking} onclick={toggleSpeech} aria-pressed={speaking}>
-								{speaking ? '■ Stop' : activeDay === 0 ? '▶ Listen to my day' : '▶ Listen to forecast'}
-							</button>
-							<button type="button" class="voice" aria-expanded={voiceOpen} onclick={() => voiceOpen = !voiceOpen}>Voice {voiceOpen ? '⌃' : '⌄'}</button>
-						</div>
-					{/if}
+			<div class="extras">
+				<div class="advice">
+					<div>
+						<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+							<path d="M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0Z"/>
+						</svg>
+						{plan.clothing}
+					</div>
+					<div>
+						<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+						</svg>
+						{#if b.uv.from}
+							Pack sunscreen for {b.uv.from === b.uv.until ? 'around ' + b.uv.from : b.uv.from + '–' + b.uv.until}.
+						{:else}
+							Low UV all day.
+						{/if}
+					</div>
 				</div>
-			{/if}
+				{#if speechAvailable}
+					<div class="audio">
+						<button type="button" class:pulse={fromNotification && !speaking} onclick={toggleSpeech} aria-pressed={speaking}>
+							{speaking ? '■ Stop' : activeDay === 0 ? '▶ Listen to my day' : '▶ Listen to forecast'}
+						</button>
+						<button type="button" class="voice" aria-expanded={voiceOpen} onclick={() => voiceOpen = !voiceOpen}>Voice {voiceOpen ? '⌃' : '⌄'}</button>
+					</div>
+				{/if}
+			</div>
 		</header>
 		{#if voiceOpen && speechAvailable}
 			<section class="card controls" aria-label="Read aloud">
@@ -539,9 +539,7 @@
 
 	<section class="about" aria-labelledby="why-i-made-this">
 		<h2 id="why-i-made-this" tabindex="-1">Why I made this</h2>
-		<p>When I’m heading out the door, I want to know whether to grab an umbrella. If it’s sunny now but pouring when I head home, I still want to take it with me.</p>
-		<p>That’s why I built the forecast around three moments in my day. How cold will it feel when I leave home? Will I need sunscreen at lunch? Will it rain on the way back?</p>
-		<p>You can make it fit your routine, too. Choose your city, tap a time in <strong>My day</strong> and save the times you’re usually out.</p>
+		<p>I want to quickly know how I should adapt to the weather and what decisions I need to make based on the temperature, rain and UV.</p>
 		{#if b && plan && !data.error}
 			<a href="#my-day">Back to {activeDay === 0 ? 'My day' : b.dayLabel} <span aria-hidden="true">↑</span></a>
 		{:else}
@@ -587,7 +585,7 @@
 		background: radial-gradient(ellipse at 100% 0%, #48958d, transparent 55%), linear-gradient(110deg, #103e39, #185b55);
 		scroll-margin-top: 12px;
 	}
-	.report, .date, .metrics, .extras, .audio, .line, .pack, .pack span, .controls, .alerts {
+	.report, .date, .metrics, .extras, .audio, .line, .controls, .alerts {
 		display: flex; align-items: center; gap: 10px;
 	}
 	.report, .line, .extras { justify-content: space-between; }
@@ -604,8 +602,9 @@
 	.metrics b { color: white; font-size: 22px; margin-left: 4px; letter-spacing: -.03em; }
 	header p { margin-top: 8px; color: #e0f4ee; font-size: 15px; }
 	.extras { margin-top: 22px; padding-top: 16px; border-top: 1px solid #ffffff38; flex-wrap: wrap; }
-	.pack { flex-wrap: wrap; gap: 10px 18px; font-size: 14px; }
-	.pack span { gap: 5px; }
+	.advice { display: grid; gap: 8px; font-size: 15px; font-weight: 550; }
+	.advice div { display: flex; align-items: center; gap: 9px; }
+	.advice svg { flex-shrink: 0; color: #d4eee7; }
 	.audio { margin-left: auto; gap: 6px; }
 	header button { background: #ffffff19; color: white; border: 1px solid #ffffff30; border-radius: 9px; }
 	header button:hover { background: #ffffff30; }
@@ -702,8 +701,7 @@
 		.moment { min-height: 60px; grid-template-columns: 1fr 30px 56px 37px 24px; gap: 5px; }
 		.moment.key { min-height: 34px; }
 		.day { grid-template-columns: 44px 31px 1fr 36px 30px 30px; gap: 3px; font-size: 12px; padding: 6px 3px; }
-		.pack { font-size: 13px; gap: 8px; }
-		.pack span { gap: 3px; }
+		.advice { font-size: 14px; }
 		.report :global(svg) { width: 68px; height: 68px; }
 		.date { font-size: 19px; }
 		.date span { font-size: 13px; }
@@ -725,6 +723,5 @@
 	@media (max-width: 360px) {
 		.moment { font-size: 12px; grid-template-columns: 1fr 26px 54px 36px 20px; gap: 3px; }
 		.moment.key { font-size: 11px; }
-		.pack { font-size: 12px; }
 	}
 </style>

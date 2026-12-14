@@ -163,8 +163,16 @@ describe('forecast planner', () => {
 		expect(plan.headline).toContain('Storms possible around 4pm');
 		expect(plan.change).toContain('14° heading home');
 		expect(plan.pack).toEqual(['Jacket', 'Umbrella']);
+		expect(plan.clothing).toContain('jacket for the trip home');
 		expect(plan.umbrella).toBe('Bring an umbrella.');
 	});
+
+	it.each([[5, 'warm coat'], [15, 'jacket'], [20, 'light shirt'], [29, 'breathable clothes']] as const)(
+		'suggests clothing when it feels like %i degrees', (feels, clothing) => {
+			const day = buildBriefing(forecast(() => ({ feels })), settings, morning);
+			expect(day.plan.clothing).toContain(clothing);
+		}
+	);
 
 	it('uses the preceding hour for showers in the headline and speech', () => {
 		const data = forecast(h => h === 18 ? { rain: 80, rainMm: 1, code: 61 } : {});
